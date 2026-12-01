@@ -4827,7 +4827,28 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async getTeamWeeklyWorkHours(user: AttendanceUser) {
+  async getTeamWeeklyWorkHours(user: AttendanceUser, week?: string) {
+    if (week && !/^\d{4}-\d{2}-\d{2}$/.test(week)) {
+      throw new BadRequestException('Week must be a valid YYYY-MM-DD date');
+    }
+    const requestedDay = week ? attendanceDateFromKey(week) : null;
+    if (
+      requestedDay &&
+      (Number.isNaN(requestedDay.getTime()) || this.dateKey(requestedDay) !== week)
+    ) {
+      throw new BadRequestException('Week must be a valid YYYY-MM-DD date');
+    }
+    const requestedWeekStart = requestedDay ? new Date(requestedDay) : null;
+    if (requestedWeekStart) {
+      requestedWeekStart.setUTCDate(
+        requestedWeekStart.getUTCDate() -
+          ((requestedWeekStart.getUTCDay() + 6) % 7),
+      );
+    }
+    const requestedWeekEnd = requestedWeekStart
+      ? new Date(requestedWeekStart)
+      : null;
+    requestedWeekEnd?.setUTCDate(requestedWeekEnd.getUTCDate() + 6);
     const scopedIds = await this.getScopedEmployeeFilter(user);
     const organizationIds = await this.getAttendanceOrganizationIds(user);
     const employees = await this.prisma.employee.findMany({
@@ -4845,7 +4866,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       orderBy: { name: 'asc' },
     });
 
-    const now = new Date();
+    const realNow = new Date();
     const organizations = await Promise.all(
       [...new Set(employees.map((employee) => employee.organizationId))].map(
         async (organizationId) => {
@@ -4858,11 +4879,19 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       ),
     );
     const timezoneByOrganization = new Map(organizations);
+    const referenceByEmployee = new Map<number, Date>();
     const taskTimeRanges = new Map<number, { start: Date; end: Date }>();
     for (const employee of employees) {
       const timezone =
         timezoneByOrganization.get(employee.organizationId) ?? 'UTC';
-      const today = attendanceDateFromKey(dateKeyInTimezone(now, timezone));
+      const requestedEnd = requestedWeekEnd
+        ? localMidnightAfterDateInTimezone(this.dateKey(requestedWeekEnd), timezone)
+        : null;
+      const reference = requestedEnd
+        ? new Date(Math.min(realNow.getTime(), requestedEnd.getTime() - 1))
+        : realNow;
+      referenceByEmployee.set(employee.id, reference);
+      const today = attendanceDateFromKey(dateKeyInTimezone(reference, timezone));
       const weekStart = new Date(today);
       weekStart.setUTCDate(
         weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7),
@@ -4916,7 +4945,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
               where: {
                 ...timerScope,
                 status: 'RUNNING',
-                startedAt: { not: null, lt: now },
+                startedAt: { not: null, lt: new Date(maxTaskRangeEnd) },
               },
               select: {
                 startedAt: true,
@@ -4940,7 +4969,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       const employeeId = timer.user.employeeId;
       if (employeeId == null || !timer.startedAt) continue;
       const employeeIntervals = taskIntervalsByEmployee.get(employeeId) ?? [];
-      employeeIntervals.push({ startedAt: timer.startedAt, endedAt: now });
+      employeeIntervals.push({ startedAt: timer.startedAt, endedAt: realNow });
       taskIntervalsByEmployee.set(employeeId, employeeIntervals);
     }
 
@@ -4959,7 +4988,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
           const balances = await this.getWorkHourBalancesForEmployee(
             employee.id,
             employee,
-            now,
+            referenceByEmployee.get(employee.id) ?? realNow,
             timezoneByOrganization.get(employee.organizationId) ?? 'UTC',
           );
           const taskRange = taskTimeRanges.get(employee.id);
@@ -4969,7 +4998,12 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                   sumIntervalSeconds(
                     taskIntervalsByEmployee.get(employee.id) ?? [],
                     taskRange.start,
-                    new Date(Math.min(now.getTime(), taskRange.end.getTime())),
+                    new Date(
+                      Math.min(
+                        (referenceByEmployee.get(employee.id) ?? realNow).getTime(),
+                        taskRange.end.getTime(),
+                      ),
+                    ),
                   ) / 3600
                 ).toFixed(2),
               )

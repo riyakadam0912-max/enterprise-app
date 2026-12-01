@@ -404,8 +404,9 @@ export function getWorkHourBalances(): Promise<WorkHourBalances> {
   return apiClient<WorkHourBalances>('/attendance/work-hours');
 }
 
-export function getTeamWeeklyWorkHours(): Promise<TeamWeeklyWorkHours> {
-  return apiClient<TeamWeeklyWorkHours>('/attendance/work-hours/team');
+export function getTeamWeeklyWorkHours(week?: string): Promise<TeamWeeklyWorkHours> {
+  const query = week ? `?week=${encodeURIComponent(week)}` : '';
+  return apiClient<TeamWeeklyWorkHours>(`/attendance/work-hours/team${query}`);
 }
 
 export function startAttendanceBreak(): Promise<unknown> {

@@ -377,8 +377,14 @@ export class AttendanceController {
     summary: 'GET current weekly work-hour balances for the team',
   })
   @Get('work-hours/team')
-  getTeamWeeklyWorkHours(@Req() req: AuthenticatedRequest) {
-    return this.attendanceService.getTeamWeeklyWorkHours(this.scopedUser(req));
+  getTeamWeeklyWorkHours(
+    @Req() req: AuthenticatedRequest,
+    @Query('week') week: string | undefined,
+  ) {
+    return this.attendanceService.getTeamWeeklyWorkHours(
+      this.scopedUser(req),
+      week,
+    );
   }
 
   @Roles(Role.ADMIN, Role.HR, Role.MANAGER, Role.EMPLOYEE, Role.SUPER_ADMIN)

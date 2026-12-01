@@ -8,7 +8,7 @@ import AttendanceDialog from '@/components/common/AttendanceDialog';
 import { changedInstant, dateTimeInZone, instantFromZone, csvCell, shiftNumber } from '@/lib/attendance-format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowRight, CalendarDays, CalendarRange, Clock3, Pencil, Trash2, UsersRound, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clock3, Pencil, Trash2, UsersRound, X } from 'lucide-react';
 import { refreshAttendanceViews } from '@/lib/attendance-refresh';
 import { recoverAttendanceSession, getAttendanceJobStatus, AttendanceJobStatus, getAttendanceSessions, correctAttendanceSession, AttendanceSessionRecord, assignShift, AttendanceRecord, AttendanceStatus, createAttendanceForEmployeeDate, createHoliday, createShift, DailyTaskWorkSummary, deleteHoliday, deleteShift, getHolidays, getMonthlyAttendanceReport, getMyAttendanceHistory, getMyTaskWorkSummary, getShifts, getTeamWeeklyWorkHours, getWorkHourBalances, HolidayRecord, MyAttendanceResponse, ShiftRecord, startAttendanceBreak, stopAttendanceBreak, TeamWeeklyWorkHours, updateHoliday, updateShift, WorkHourBalances, MonthlyAttendanceReportResponse } from '@/api/attendanceApi';
 import ShootAttendanceButton from '@/components/attendance/ShootAttendanceButton';
@@ -42,6 +42,20 @@ function todayString() {
 
 function todayStringForDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function weekRangeForOffset(offset: number) {
+  const start = new Date();
+  start.setHours(12, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + offset * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return { start, end, key: todayStringForDate(start) };
+}
+
+function formatWeekRange(start: Date, end: Date) {
+  const sameYear = start.getFullYear() === end.getFullYear();
+  return `${start.toLocaleDateString([], { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })} – ${end.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`;
 }
 
 function formatHireDate(value: string | null) {
@@ -1103,6 +1117,9 @@ function AttendancePageContent() {
   const [breakActionError, setBreakActionError] = useState<string | null>(null);
   const [workBalances, setWorkBalances] = useState<WorkHourBalances | null>(null);
   const [teamWeeklyHours, setTeamWeeklyHours] = useState<TeamWeeklyWorkHours | null>(null);
+  const [teamWeekOffset, setTeamWeekOffset] = useState(0);
+  const [teamWeeklyHoursLoading, setTeamWeeklyHoursLoading] = useState(false);
+  const selectedTeamWeek = useMemo(() => weekRangeForOffset(teamWeekOffset), [teamWeekOffset]);
 
   useEffect(() => {
     if (canViewAdminAttendance) return;
@@ -1166,14 +1183,16 @@ function AttendancePageContent() {
   useEffect(() => {
     if (!canViewAdminAttendance) return;
     let cancelled = false;
-    getTeamWeeklyWorkHours()
+    setTeamWeeklyHoursLoading(true);
+    getTeamWeeklyWorkHours(selectedTeamWeek.key)
       .then((result) => { if (!cancelled) setTeamWeeklyHours(result); })
       .catch((error) => {
         reportError(error, 'Unable to load team weekly work hours');
         if (!cancelled) setTeamWeeklyHours(null);
-      });
+      })
+      .finally(() => { if (!cancelled) setTeamWeeklyHoursLoading(false); });
     return () => { cancelled = true; };
-  }, [canViewAdminAttendance]);
+  }, [canViewAdminAttendance, selectedTeamWeek.key]);
 
   const employeeOptions = useMemo(
     () => employees.map((employee) => ({ id: employee.id, name: employee.name, email: employee.email ?? null })),
@@ -2588,11 +2607,22 @@ function AttendancePageContent() {
 
       {canViewAdminAttendance && (
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Team weekly work hours">
-          <div className="border-b border-slate-200 px-5 py-3">
-            <h2 className="text-sm font-semibold text-slate-900">Team work hours this week</h2>
-            <p className="mt-1 text-xs text-slate-500">Flexible attendance is earned from task time: 8 hours equals one working day. Fixed-shift attendance remains based on check-in/out.</p>
+          <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Team work hours</h2>
+              <p className="mt-1 text-xs font-medium text-slate-600">{formatWeekRange(selectedTeamWeek.start, selectedTeamWeek.end)}</p>
+              <p className="mt-1 text-xs text-slate-500">Flexible attendance is earned from task time: 8 hours equals one working day. Fixed-shift attendance remains based on check-in/out.</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2" aria-label="Select team work-hours week">
+              <button type="button" onClick={() => setTeamWeekOffset((current) => current - 1)} disabled={teamWeeklyHoursLoading} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Previous week" title="Previous week">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => setTeamWeekOffset((current) => Math.min(0, current + 1))} disabled={teamWeekOffset >= 0 || teamWeeklyHoursLoading} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Next week" title="Next week">
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <div className="max-h-80 overflow-auto">
+          <div className={`max-h-80 overflow-auto transition-opacity ${teamWeeklyHoursLoading ? 'opacity-60' : 'opacity-100'}`} aria-busy={teamWeeklyHoursLoading}>
             <table className="min-w-full text-sm">
               <thead className="sticky top-0 bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
                 <tr>
