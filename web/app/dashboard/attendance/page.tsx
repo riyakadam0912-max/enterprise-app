@@ -2495,84 +2495,7 @@ function AttendancePageContent() {
         </AttendanceDialog>
       )}
 
-      {canViewAdminAttendance ? (
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-        <div className={`grid grid-cols-1 gap-3 ${canViewAdminAttendance ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
-          {canViewAdminAttendance && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Employee</label>
-              <select
-                value={employeeId}
-                onChange={(event) => {
-                  setEmployeeId(event.target.value);
-                  setAttendanceCardFilter(undefined);
-                  setPage(1);
-                }}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="">All employees</option>
-                {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
-              </select>
-            </div>
-          )}
-
-          {canViewAdminAttendance && (
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Department</label>
-              <input
-                value={department}
-                onChange={(event) => {
-                  setDepartment(event.target.value);
-                  setAttendanceCardFilter(undefined);
-                  setPage(1);
-                }}
-                placeholder="Filter by department"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Date</label>
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
-                setAttendanceCardFilter(undefined);
-                setPage(1);
-              }}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Status</label>
-            <select
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setAttendanceCardFilter(undefined);
-                setPage(1);
-              }}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-            >
-              <option value="">All statuses</option>
-              <option value="PRESENT">Present</option>
-              <option value="ABSENT">Absent</option>
-              <option value="LEAVE">Leave</option>
-              <option value="HALF_DAY">Half Day</option>
-            </select>
-          </div>
-
-          <div className="flex items-end">
-            <button onClick={handleResetFilters} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
-              Reset Filters
-            </button>
-          </div>
-        </div>
-      </div>
-      ) : (
+      {!canViewAdminAttendance && (
         <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end sm:justify-between" aria-label="Attendance history filters">
           <div>
             <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">History</label>
@@ -2663,6 +2586,77 @@ function AttendancePageContent() {
             </table>
           </div>
         </section>
+      )}
+
+      {canViewAdminAttendance && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Employee</label>
+              <select
+                value={employeeId}
+                onChange={(event) => {
+                  setEmployeeId(event.target.value);
+                  setAttendanceCardFilter(undefined);
+                  setPage(1);
+                }}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              >
+                <option value="">All employees</option>
+                {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Department</label>
+              <input
+                value={department}
+                onChange={(event) => {
+                  setDepartment(event.target.value);
+                  setAttendanceCardFilter(undefined);
+                  setPage(1);
+                }}
+                placeholder="Filter by department"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Date</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setAttendanceCardFilter(undefined);
+                  setPage(1);
+                }}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Status</label>
+              <select
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value);
+                  setAttendanceCardFilter(undefined);
+                  setPage(1);
+                }}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              >
+                <option value="">All statuses</option>
+                <option value="PRESENT">Present</option>
+                <option value="ABSENT">Absent</option>
+                <option value="LEAVE">Leave</option>
+                <option value="HALF_DAY">Half Day</option>
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button onClick={handleResetFilters} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                Reset Filters
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
