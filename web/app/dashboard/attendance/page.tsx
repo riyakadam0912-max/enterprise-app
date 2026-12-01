@@ -2729,46 +2729,17 @@ function AttendancePageContent() {
                       <Link href={`/dashboard/attendance/employee/${row.employeeId}`} className="font-medium text-slate-900 hover:text-orange-600">
                         {row.employee.name}
                       </Link>
-                      <p className="text-xs text-slate-400 mt-1">{[row.employee.organization?.name, row.employee.designation ?? row.employee.department ?? 'Employee'].filter(Boolean).join(' · ')}</p>
                     </td>
                   )}
                   <td className="px-5 py-4 text-slate-600">{new Date(row.date).toLocaleDateString()}</td>
                   {canViewAdminAttendance && <td className="px-5 py-4 text-slate-600">{formatTime(row.checkIn)}</td>}
                   {canViewAdminAttendance && <td className="px-5 py-4 text-slate-600">
-                    <div>{formatTime(row.checkOut)}</div>
-                    {row.checkOut && row.checkoutSource && (
-                      <p className="mt-1 text-xs text-slate-400">
-                        {row.checkoutSource === 'AUTO'
-                          ? 'Auto-closed'
-                          : row.checkoutSource === 'ADMIN_EDIT'
-                            ? `Edited${row.checkoutActorName ? ` by ${row.checkoutActorName}` : ''}`
-                            : row.checkoutSource === 'USER'
-                              ? `Checked out${row.checkoutActorName ? ` by ${row.checkoutActorName}` : ''}`
-                              : null}
-                      </p>
-                    )}
+                    {formatTime(row.checkOut)}
                   </td>}
                   {canViewAdminAttendance ? <td className="px-5 py-4 text-slate-700">
-                    <div>
-                      {row.workingHours != null || (row.taskHours ?? 0) > 0
-                        ? formatHoursDuration(
-                            row.workingHours ?? 0,
-                          )
-                        : '—'}
-                    </div>
-                    {row.taskHours != null && row.taskHours > 0 && (
-                      <p className="mt-1 text-xs text-slate-500">
-                        Attendance time · {formatHoursDuration(row.attendanceHours ?? row.workingHours ?? 0)}
-                      </p>
-                    )}
-                    {row.creditedWorkSeconds !== undefined && (
-                      <p className="mt-1 text-xs text-teal-700">Flexible credited time</p>
-                    )}
-                    {(row.taskHours ?? 0) > 0 && (
-                      <p className="mt-1 text-xs text-slate-500">
-                        Task hours · {formatHoursDuration(row.taskHours ?? 0)}
-                      </p>
-                    )}
+                    {row.workingHours != null || (row.taskHours ?? 0) > 0
+                      ? formatHoursDuration(row.workingHours ?? 0)
+                      : '—'}
                   </td> : (
                     <>
                       <td className="px-5 py-4"><StatusBadge status={row.status} /></td>
@@ -2784,20 +2755,7 @@ function AttendancePageContent() {
                     </>
                   )}
                   <td className="px-5 py-4 text-slate-700">
-                    <details className="min-w-24">
-                      <summary className="cursor-pointer text-xs font-medium">{formatHoursDuration(row.breakHours ?? 0)} · timeline</summary>
-                      <ul className="mt-2 space-y-1 text-xs text-slate-500">
-                        {row.checkIn && <li>Check in · {formatTime(row.checkIn)}</li>}
-                        {(row.breaks ?? []).map((interval) => (
-                          <li key={interval.startedAt}>
-                            Break · {formatAttendanceTime(interval.startedAt, row.employee.organization?.timezone)}
-                            {' - '}{interval.endedAt ? formatAttendanceTime(interval.endedAt, row.employee.organization?.timezone) : 'In progress'}
-                          </li>
-                        ))}
-                        {(row.breaks ?? []).length === 0 && <li>No breaks</li>}
-                        {row.checkOut && <li>Check out · {formatTime(row.checkOut)}</li>}
-                      </ul>
-                    </details>
+                    {formatHoursDuration(row.breakHours ?? 0)}
                   </td>
                   {canViewAdminAttendance && <td className="px-5 py-4 text-slate-700">{formatShiftRangeForDisplay(row)}</td>}
                   {canViewAdminAttendance && <td className="px-5 py-4">
