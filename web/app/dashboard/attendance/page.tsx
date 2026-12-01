@@ -2005,33 +2005,41 @@ function AttendancePageContent() {
 
       {canViewAdminAttendance && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-base font-semibold text-slate-900">Monthly Attendance</h3>
               <p className="text-sm text-slate-500">Attendance starts on each employee&apos;s hire date.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select value={reportMonth} onChange={(event) => { reportSelectionTouched.current = true; setReportMonth(event.target.value); }} className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+              <select aria-label="Report month" value={reportMonth} onChange={(event) => { reportSelectionTouched.current = true; setReportMonth(event.target.value); }} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm">
                 {Array.from({ length: 12 }, (_, index) => (
                   <option key={index + 1} value={String(index + 1).padStart(2, '0')}>{new Date(2024, index, 1).toLocaleString([], { month: 'long' })}</option>
                 ))}
               </select>
-              <input type="number" min="2000" max="2100" value={reportYear} onChange={(event) => { reportSelectionTouched.current = true; setReportYear(event.target.value); }} className="w-24 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <select value={reportEmployeeId} onChange={(event) => setReportEmployeeId(event.target.value)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                <option value="">All employees</option>
-                {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
-              </select>
-              <input value={reportDepartment} onChange={(event) => setReportDepartment(event.target.value)} placeholder="Department" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <select value={reportStatus} onChange={(event) => setReportStatus(event.target.value as MonthlyReportStatus)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                <option value="">All statuses</option>
-                <option value="PRESENT">Present</option>
-                <option value="ABSENT">Absent</option>
-                <option value="LATE">Late</option>
-                <option value="HALF_DAY">Half Day</option>
-                <option value="LEAVE">Leave</option>
-                <option value="HOLIDAY">Corporate Holiday</option>
-                <option value="WEEKLY_OFF">Weekly Holiday</option>
-              </select>
+              <input aria-label="Report year" type="number" min="2000" max="2100" value={reportYear} onChange={(event) => { reportSelectionTouched.current = true; setReportYear(event.target.value); }} className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2.5 text-sm" />
+              <details className="group relative">
+                <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  Filters{[reportEmployeeId, reportDepartment, reportStatus].filter(Boolean).length ? ` (${[reportEmployeeId, reportDepartment, reportStatus].filter(Boolean).length})` : ''}
+                </summary>
+                <div className="absolute right-0 z-30 mt-2 grid w-72 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <select aria-label="Filter by employee" value={reportEmployeeId} onChange={(event) => setReportEmployeeId(event.target.value)} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm">
+                    <option value="">All employees</option>
+                    {employeeOptions.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+                  </select>
+                  <input aria-label="Filter by department" value={reportDepartment} onChange={(event) => setReportDepartment(event.target.value)} placeholder="All departments" className="h-9 rounded-lg border border-slate-300 px-2.5 text-sm" />
+                  <select aria-label="Filter by status" value={reportStatus} onChange={(event) => setReportStatus(event.target.value as MonthlyReportStatus)} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm">
+                    <option value="">All statuses</option>
+                    <option value="PRESENT">Present</option>
+                    <option value="ABSENT">Absent</option>
+                    <option value="LATE">Late</option>
+                    <option value="HALF_DAY">Half Day</option>
+                    <option value="LEAVE">Leave</option>
+                    <option value="HOLIDAY">Corporate Holiday</option>
+                    <option value="WEEKLY_OFF">Weekly Holiday</option>
+                  </select>
+                  {[reportEmployeeId, reportDepartment, reportStatus].some(Boolean) && <button type="button" onClick={() => { setReportEmployeeId(''); setReportDepartment(''); setReportStatus(''); }} className="h-8 rounded-lg bg-slate-100 text-xs font-semibold text-slate-600 hover:bg-slate-200">Clear filters</button>}
+                </div>
+              </details>
             </div>
           </div>
 
@@ -2040,9 +2048,9 @@ function AttendancePageContent() {
           ) : monthlyReportError ? (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{monthlyReportError}</div>
           ) : (
-            <div className="overflow-auto rounded-xl border border-slate-200">
+            <div className="max-h-[420px] overflow-auto overscroll-contain rounded-xl border border-slate-200">
               <table className="min-w-220 w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_#e2e8f0]">
                   <tr>
                     <th className="px-4 py-3">Employee Name</th>
                     <th className="px-4 py-3">Organization</th>
