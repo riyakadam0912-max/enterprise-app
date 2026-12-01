@@ -11,6 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowRight, CalendarDays, CalendarRange, Clock3, Pencil, Trash2, UsersRound, X } from 'lucide-react';
 import { refreshAttendanceViews } from '@/lib/attendance-refresh';
 import { recoverAttendanceSession, getAttendanceJobStatus, AttendanceJobStatus, getAttendanceSessions, correctAttendanceSession, AttendanceSessionRecord, assignShift, AttendanceRecord, AttendanceStatus, createAttendanceForEmployeeDate, createHoliday, createShift, DailyTaskWorkSummary, deleteHoliday, deleteShift, getHolidays, getMonthlyAttendanceReport, getMyAttendanceHistory, getMyTaskWorkSummary, getShifts, getTeamWeeklyWorkHours, getWorkHourBalances, HolidayRecord, MyAttendanceResponse, ShiftRecord, startAttendanceBreak, stopAttendanceBreak, TeamWeeklyWorkHours, updateHoliday, updateShift, WorkHourBalances, MonthlyAttendanceReportResponse } from '@/api/attendanceApi';
+import ShootAttendanceButton from '@/components/attendance/ShootAttendanceButton';
 import { useAttendance, useCheckIn, useCheckOut, useMyAttendanceSnapshot, useTodayAttendance, useUpdateAttendance } from '@/hooks/useAttendance';
 import { useEmployees } from '@/hooks/useEmployees';
 import TableActions from '@/components/common/TableActions';
@@ -418,6 +419,8 @@ function EmployeeAttendancePanel(props: {
   onCheckIn: () => void;
   onCheckOut: () => void;
   onBreakAction: () => void;
+  onShootSaved: () => void | Promise<void>;
+  onShootError: (message: string) => void;
 }) {
   const { name, employeeId, accountLinked, helperError, row, activeSession, attendanceLoading, checkInLoading, checkOutLoading, breakActionLoading, onCheckIn, onCheckOut, onBreakAction } = props;
   const hasActiveSession = Boolean(activeSession);
@@ -527,6 +530,15 @@ function EmployeeAttendancePanel(props: {
             </button>
           </div>
         )}
+        <div className="mt-3">
+          <ShootAttendanceButton
+            shootDuration={row?.shootDuration}
+            hasOfficeAttendance={hasCheckedIn}
+            disabled={!accountLinked || actionsUnavailable || hasCheckedOut}
+            onSaved={props.onShootSaved}
+            onError={props.onShootError}
+          />
+        </div>
       </div>
 
       {helperError && <button onClick={props.onRefresh} className="mt-3 rounded-lg border px-3 py-2">Refresh attendance</button>}
@@ -1684,6 +1696,8 @@ function AttendancePageContent() {
               onBreak: mySnapshot.data.onBreak,
               breaks: mySnapshot.data.breaks ?? [],
               status: mySnapshot.data.status,
+              isShootDay: mySnapshot.data.isShootDay,
+              shootDuration: mySnapshot.data.shootDuration,
               shiftDetails: mySnapshot.data.shiftDetails,
             } : myTodayRow}
             activeSession={mySnapshot.data?.activeSession ?? null}
@@ -1699,6 +1713,10 @@ function AttendancePageContent() {
             onCheckIn={() => handleEmployeeAction('in')}
             onCheckOut={() => handleEmployeeAction('out')}
             onBreakAction={() => handleEmployeeAction('break')}
+            onShootSaved={async () => {
+              await Promise.all([refetch(), today.refetch(), mySnapshot.refetch()]);
+            }}
+            onShootError={setBreakActionError}
           />
           {accountLinked && <DailyTaskWorkCard enabled={accountLinked} />}
         </div>

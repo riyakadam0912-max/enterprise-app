@@ -19,6 +19,7 @@ import CardSkeleton from './dashboard/CardSkeleton';
 import { RichTextContent } from './forms/RichTextEditor';
 import { TaskTimerSessionsCell } from './tasks/TaskTimerSessionsCell';
 import CalendarPage from './CalendarPage';
+import ShootAttendanceButton, { shootAttendanceLabel } from './attendance/ShootAttendanceButton';
 
 const DashboardCharts = dynamic(() => import('./dashboard/DashboardCharts'), {
   ssr: false,
@@ -246,7 +247,7 @@ function AdminDashboard() {
   const summary = todayAttendance.data?.summary;
 
   return (
-    <div className="min-h-full bg-slate-50 p-6">
+    <div className="min-h-full bg-slate-50 p-4 sm:p-6">
       <DashboardHeader eyebrow="Workspace" title="Organization overview" description="A calm snapshot of people, attendance, revenue, and operational follow-up." />
       {statsError ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span>Could not load live stats: {statsError}</span><button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-100">Retry</button></div> : null}
 
@@ -409,11 +410,11 @@ function ManagerDashboard({ session }: { session: Session }) {
   }, [loadDashboard]);
 
   if (loading && !stats && reviewQueue.length === 0) {
-    return <div className="min-h-full bg-slate-50 p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
+    return <div className="min-h-full bg-slate-50 p-4 sm:p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
   }
 
   return (
-    <div className="min-h-full bg-slate-50 p-6">
+    <div className="min-h-full bg-slate-50 p-4 sm:p-6">
       <DashboardHeader eyebrow="Team workspace" title="Manager overview" description="Keep reviews, attendance exceptions, and approvals moving." />
       {error ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><span>{error}</span><button type="button" onClick={() => void loadDashboard()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm hover:bg-amber-100">Retry</button></div> : null}
 
@@ -495,6 +496,13 @@ function ManagerDashboard({ session }: { session: Session }) {
                   <p className="mt-2 text-lg font-semibold text-slate-900">{formatTime(personalAttendance?.checkOut ?? null)}</p>
                 </div>
               </div>
+              <ShootAttendanceButton
+                shootDuration={personalAttendance?.shootDuration}
+                hasOfficeAttendance={Boolean(personalAttendance?.checkIn)}
+                disabled={Boolean(actionBusy) || Boolean(personalAttendance?.checkOut)}
+                onSaved={loadDashboard}
+                onError={setError}
+              />
               <div className="grid gap-3 sm:grid-cols-2">
                 {canCheckIn ? <button type="button" onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in...' : 'Check In'}</button> : null}
                 {canCheckOut ? <button type="button" onClick={() => void handleAttendanceAction('check-out')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50">{actionBusy === 'check-out' ? 'Checking out...' : 'Check Out'}</button> : null}
@@ -650,7 +658,7 @@ function EmployeeDashboard({ session }: { session: Session }) {
   }, [loadDashboard, session.employeeId]);
 
   if (loading && !employee && myTasks.length === 0) {
-    return <div className="min-h-full bg-slate-50 p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
+    return <div className="min-h-full bg-slate-50 p-4 sm:p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
   }
 
   const quickActions = [
@@ -662,13 +670,17 @@ function EmployeeDashboard({ session }: { session: Session }) {
   ];
 
   return (
-    <div className="min-h-full bg-slate-50 p-6">
+    <div className="min-h-full bg-slate-50 p-4 sm:p-6">
       <DashboardHeader eyebrow="Personal workspace" title={`Good morning, ${session.name}`} description="Your tasks, attendance, leave balance, and quick actions in one quiet view." />
       {error ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><span>{error}</span><button type="button" onClick={() => void loadDashboard()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm hover:bg-amber-100">Retry</button></div> : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Open Tasks" value={String(openTasks)} hint="Assigned to you" />
-        <StatCard label="Attendance" value={attendance?.status ? attendance.status.replace(/_/g, ' ') : 'Not marked'} hint={attendance?.checkIn ? `Check in at ${formatTime(attendance.checkIn)}` : 'No check-in yet'} />
+        <StatCard
+          label="Attendance"
+          value={attendance?.isShootDay ? shootAttendanceLabel(attendance.shootDuration, Boolean(attendance.checkIn)) : attendance?.status ? attendance.status.replace(/_/g, ' ') : 'Not marked'}
+          hint={attendance?.checkIn ? `Check in at ${formatTime(attendance.checkIn)}` : attendance?.isShootDay ? 'Shoot attendance recorded' : 'No check-in yet'}
+        />
         <StatCard label="Leave Balance" value={String(leaveBalance)} hint="Remaining paid leave days" />
       </div>
 
@@ -719,6 +731,13 @@ function EmployeeDashboard({ session }: { session: Session }) {
                   <p className="mt-2 text-lg font-semibold text-slate-900">{formatTime(attendance?.checkOut ?? null)}</p>
                 </div>
               </div>
+              <ShootAttendanceButton
+                shootDuration={attendance?.shootDuration}
+                hasOfficeAttendance={Boolean(attendance?.checkIn)}
+                disabled={Boolean(actionBusy) || Boolean(attendance?.checkOut)}
+                onSaved={loadDashboard}
+                onError={setError}
+              />
               <div className="grid gap-3 sm:grid-cols-2">
                 {canCheckIn ? <button onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in...' : 'Check In'}</button> : null}
                 {canCheckOut ? <button onClick={() => void handleAttendanceAction('check-out')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50">{actionBusy === 'check-out' ? 'Checking out...' : 'Check Out'}</button> : null}
