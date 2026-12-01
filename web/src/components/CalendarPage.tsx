@@ -22,8 +22,6 @@ const pad = (value: number) => String(value).padStart(2, '0');
 const isoDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
 const formatLongDate = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-const initials = (value: string) => value.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
-
 function buildMonthDays(month: Date) {
   const first = startOfMonth(month);
   const offset = (first.getDay() + 6) % 7;
@@ -34,18 +32,18 @@ function buildMonthDays(month: Date) {
   });
 }
 
-function NewEventDialog({ type, onClose, onCreated, employeeOptions }: { type: EventType; onClose: () => void; onCreated: (event: CalendarEvent) => void; employeeOptions: Array<{ id: number; name: string }> }) {
-  const [title, setTitle] = useState('');
+function NewEventDialog({ type, onClose, onCreated, employeeOptions: _employeeOptions }: { type: EventType; onClose: () => void; onCreated: (event: CalendarEvent) => void; employeeOptions: Array<{ id: number; name: string }> }) {
+  const [title, _setTitle] = useState('');
   const [clientName, setClientName] = useState('');
   const [date, setDate] = useState(isoDate(new Date()));
   const [time, setTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('10:00');
-  const [location, setLocation] = useState('');
-  const [attendee, setAttendee] = useState('');
-  const [meetingType, setMeetingType] = useState('Internal');
+  const [endTime, _setEndTime] = useState('10:00');
+  const [location, _setLocation] = useState('');
+  const [attendee, _setAttendee] = useState('');
+  const [meetingType, _setMeetingType] = useState('Internal');
   const [dayType, setDayType] = useState<'FULL_DAY' | 'HALF_DAY' | ''>('');
-  const [notes, setNotes] = useState('');
-  const [reminder, setReminder] = useState('15 minutes before');
+  const [notes, _setNotes] = useState('');
+  const [reminder, _setReminder] = useState('15 minutes before');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -103,7 +101,6 @@ export default function CalendarPage({ compact = false }: { compact?: boolean })
 
   const visibleEvents = useMemo(() => events.filter((event) => (typeFilter === 'ALL' || event.type === typeFilter) && (filter === 'all' || filter === 'mine' || event.owner === employees.find((employee) => String(employee.id) === filter)?.name)), [events, filter, typeFilter, employees]);
   const dayEvents = visibleEvents.filter((event) => event.date === selectedDate || (event.endDate && selectedDate >= event.date && selectedDate <= event.endDate)).sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'));
-  const popupEvents = datePopup ? visibleEvents.filter((event) => event.date === datePopup || (event.endDate && datePopup >= event.date && datePopup <= event.endDate)).sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99')) : [];
   const days = buildMonthDays(month);
   const monthLabel = month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   const availability = (date: string) => { const count = visibleEvents.filter((event) => event.date === date || (event.endDate && date >= event.date && date <= event.endDate)).length; return count >= 3 ? 'full' : count > 0 ? 'half' : 'open'; };
