@@ -622,6 +622,7 @@ function EditAttendanceModal(props: {
     reopenAsWorking: boolean;
     reopenReason?: string;
     status: AttendanceStatus;
+    shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
     breaks?: { startedAt: string; endedAt: string | null }[];
   }) => void;
 }) {
@@ -637,6 +638,7 @@ function EditAttendanceModal(props: {
   const [reopenAsWorking, setReopenAsWorking] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [status, setStatus] = useState<AttendanceStatus>('PRESENT');
+  const [shootDuration, setShootDuration] = useState<'FULL_DAY' | 'HALF_DAY' | null>(null);
   const [breaks, setBreaks] = useState<{ startedAt: string; endedAt: string }[]>([]);
   const [editingBreaks, setEditingBreaks] = useState(false);
   const [breaksChanged, setBreaksChanged] = useState(false);
@@ -652,6 +654,7 @@ function EditAttendanceModal(props: {
       setReopenAsWorking(false);
       setReopenReason('');
       setStatus(record.status);
+      setShootDuration(record.shootDuration ?? null);
       setBreaks((record.breaks ?? []).map((interval) => ({
         startedAt: dateTimeInZone(interval.startedAt, timeZone),
         endedAt: interval.endedAt ? dateTimeInZone(interval.endedAt, timeZone) : '',
@@ -723,6 +726,7 @@ function EditAttendanceModal(props: {
       reopenAsWorking: shouldReopen,
       reopenReason: reopenReason.trim() || undefined,
       status,
+      shootDuration,
       breaks: shouldReopen ? undefined : normalizedBreaks,
     });
     } catch (reason) { setFormError(reason instanceof Error ? reason.message : 'Check the entered dates and times.'); }
@@ -761,10 +765,17 @@ function EditAttendanceModal(props: {
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2" htmlFor="attendance-status">Status</label>
-            <select id="attendance-status" value={status} disabled={loading} onChange={(event) => setStatus(event.target.value as AttendanceStatus)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-slate-100 disabled:text-slate-500">
+            <select id="attendance-status" value={shootDuration ? `SHOOT_${shootDuration}` : status} disabled={loading} onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'SHOOT_FULL_DAY') { setStatus('PRESENT'); setShootDuration('FULL_DAY'); }
+              else if (value === 'SHOOT_HALF_DAY') { setStatus('HALF_DAY'); setShootDuration('HALF_DAY'); }
+              else { setStatus(value as AttendanceStatus); setShootDuration(null); }
+            }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-slate-100 disabled:text-slate-500">
               <option value="PRESENT">Present</option>
               <option value="ABSENT">Absent</option>
               <option value="HALF_DAY">Half Day</option>
+              <option value="SHOOT_FULL_DAY">Full-day Shoot</option>
+              <option value="SHOOT_HALF_DAY">Half-day Shoot</option>
               <option value="LEAVE">Leave</option>
               <option value="HOLIDAY">Corporate Holiday</option>
               <option value="WEEKLY_OFF">Weekly Holiday</option>
@@ -1207,6 +1218,7 @@ function AttendancePageContent() {
     reopenAsWorking: boolean;
     reopenReason?: string;
     status: AttendanceStatus;
+    shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
     breaks?: { startedAt: string; endedAt: string | null }[];
   }) {
     if (!editingRecord || attendanceEditInFlight.current) return;
@@ -1231,6 +1243,7 @@ function AttendancePageContent() {
           checkIn: payload.checkIn || undefined,
           checkOut: payload.checkOut || undefined,
           status: payload.status,
+          shootDuration: payload.shootDuration,
           breaks: payload.breaks,
           expectedSessionUpdatedAt: payload.expectedSessionUpdatedAt,
         });
@@ -1245,6 +1258,10 @@ function AttendancePageContent() {
             ? payload.checkOut
             : undefined,
           status: payload.status !== editingRecord.status ? payload.status : undefined,
+          shootDuration:
+            payload.shootDuration !== (editingRecord.shootDuration ?? null)
+              ? payload.shootDuration
+              : undefined,
           breaks: payload.breaks,
         });
       } else {
@@ -1259,6 +1276,7 @@ function AttendancePageContent() {
               ? payload.checkOut
               : undefined,
             status: payload.status,
+            shootDuration: payload.shootDuration,
             breaks: payload.breaks,
           });
         } catch (error) {
@@ -2755,7 +2773,13 @@ function AttendancePageContent() {
                     <StatusBadge status={row.status} />
                     {row.isShootDay && (
                       <p className="mt-1 text-xs font-medium text-orange-700">
-                        {row.scheduledDayType === 'CORPORATE_HOLIDAY'
+                        {row.shootDuration === 'HALF_DAY' && row.checkIn
+                          ? 'Half-day Shoot + Present'
+                          : row.shootDuration === 'HALF_DAY'
+                            ? 'Half-day Shoot'
+                            : row.shootDuration === 'FULL_DAY'
+                              ? 'Full-day Shoot'
+                        : row.scheduledDayType === 'CORPORATE_HOLIDAY'
                           ? 'Present · holiday shoot'
                           : row.scheduledDayType === 'WEEKLY_OFF'
                             ? 'Present · weekly-off shoot'

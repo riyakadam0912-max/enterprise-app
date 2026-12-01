@@ -28,6 +28,7 @@ import { UpdateAttendanceDto } from './dto/update-attendance.dto';
 import { ReopenAttendanceDto } from './dto/reopen-attendance.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { UpdateHolidayDto } from './dto/update-holiday.dto';
+import { MarkShootAttendanceDto } from './dto/mark-shoot-attendance.dto';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -137,6 +138,17 @@ export class AttendanceController {
     },
   ) {
     return this.attendanceService.checkIn(dto, req.user);
+  }
+
+  @Roles(Role.ADMIN, Role.MANAGER, Role.EMPLOYEE, Role.HR, Role.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Mark today as a full-day or half-day shoot' })
+  @ApiBody({ type: MarkShootAttendanceDto })
+  @Post('shoot')
+  markShootAttendance(
+    @Body() dto: MarkShootAttendanceDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.attendanceService.markShootAttendance(dto, this.scopedUser(req));
   }
 
   @Roles(Role.ADMIN, Role.MANAGER, Role.EMPLOYEE, Role.HR, Role.SUPER_ADMIN)

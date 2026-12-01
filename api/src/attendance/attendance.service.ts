@@ -39,6 +39,7 @@ import { UpdateAttendanceDto } from './dto/update-attendance.dto';
 import { ReopenAttendanceDto } from './dto/reopen-attendance.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { UpdateHolidayDto } from './dto/update-holiday.dto';
+import { MarkShootAttendanceDto } from './dto/mark-shoot-attendance.dto';
 import {
   attendanceDateFromKey,
   autoCheckoutDeadlineInTimezone,
@@ -128,6 +129,7 @@ type DailyAttendanceRow = {
   status: AttendanceStatus;
   workFromHomeCredit?: number;
   isShootDay: boolean;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   scheduledDayType?: string;
   attendanceSource?: string;
   creditedTaskId?: number | null;
@@ -1312,6 +1314,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
           shortfallHours: number;
           status: AttendanceStatus;
           isShootDay?: boolean;
+          shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
           scheduledDayType?: string;
           attendanceSource?: string;
           creditedTaskId?: number | null;
@@ -1437,6 +1440,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       status,
       ...(workFromHomeCredit !== undefined ? { workFromHomeCredit } : {}),
       isShootDay: attendance?.isShootDay ?? false,
+      shootDuration: attendance?.shootDuration ?? null,
       scheduledDayType: attendance?.scheduledDayType,
       attendanceSource: attendance?.attendanceSource,
       creditedTaskId: attendance?.creditedTaskId ?? null,
@@ -2368,6 +2372,78 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     return transactionResult;
   }
 
+  async markShootAttendance(
+    dto: MarkShootAttendanceDto,
+    user: AttendanceUser,
+  ) {
+    const employeeId = await this.resolveCurrentEmployeeId(user);
+    const employee = await this.ensureEmployee(employeeId, user);
+    const organizationId = employee.organizationId ?? user.organizationId;
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { timezone: true },
+    });
+    const timezone = organization?.timezone ?? 'UTC';
+    const dateKey = dateKeyInTimezone(new Date(), timezone);
+    const day = attendanceDateFromKey(dateKey);
+    this.assertAttendanceEligible(day, employee.hireDate);
+
+    const leave = await this.findApprovedLeaveForDay(employeeId, day);
+    if (leave) {
+      throw new ConflictException(
+        'Shoot attendance cannot replace approved leave. Contact HR to change the leave record.',
+      );
+    }
+
+    const existing = await this.prisma.attendance.findUnique({
+      where: { employeeId_date: { employeeId, date: day } },
+    });
+    if (existing?.checkOut) {
+      throw new ConflictException(
+        'Completed attendance can only be changed by HR or an administrator',
+      );
+    }
+
+    const requestedStatus =
+      dto.duration === 'FULL_DAY'
+        ? AttendanceStatus.PRESENT
+        : existing?.checkIn
+          ? AttendanceStatus.PRESENT
+          : AttendanceStatus.HALF_DAY;
+    const note = dto.note?.trim();
+    const remarks = note
+      ? `Employee-reported shoot: ${note}`
+      : 'Employee-reported shoot';
+
+    const attendance = await this.prisma.attendance.upsert({
+      where: { employeeId_date: { employeeId, date: day } },
+      create: {
+        organizationId,
+        employeeId,
+        shiftId: employee.shift?.id ?? null,
+        date: day,
+        status: requestedStatus,
+        requiredHours: employee.shift?.requiredHours ?? 8,
+        isShootDay: true,
+        shootDuration: dto.duration,
+        attendanceSource: 'SHOOT_SELF_REPORTED',
+        remarks,
+      },
+      update: {
+        status: requestedStatus,
+        isShootDay: true,
+        shootDuration: dto.duration,
+        attendanceSource: 'SHOOT_SELF_REPORTED',
+        creditedTaskId: null,
+        remarks,
+        version: { increment: 1 },
+      },
+      include: { employee: true, shift: true, breaks: true },
+    });
+    await this.invalidateDashboardCache();
+    return attendance;
+  }
+
   async checkOut(dto: CheckOutDto, user: AttendanceUser) {
     const employeeId = await this.resolveAttendanceActionEmployeeId(
       user,
@@ -2459,6 +2535,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         );
       let record: {
         id: number;
+        shootDuration: 'FULL_DAY' | 'HALF_DAY' | null;
         checkIn: Date | null;
         checkOut: Date | null;
         date: Date;
@@ -2542,7 +2619,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       );
       const lateMinutes = (record as any).lateMinutes ?? 0;
 
-      const status = this.calculateStatus({
+      const calculatedStatus = this.calculateStatus({
         day: this.startOfDay(new Date(record.date)),
         checkIn: new Date(record.checkIn),
         checkOut: checkOutTime,
@@ -2552,6 +2629,10 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         lateMinutes,
         timezone,
       });
+      const status =
+        record.shootDuration === 'HALF_DAY' && workingHours > 0
+          ? AttendanceStatus.PRESENT
+          : calculatedStatus;
 
       const result = await (async (tx: Prisma.TransactionClient) => {
         if (openBreak) {
@@ -3369,7 +3450,12 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         : historyTodayKey
       : query.fromDate
         ? query.fromDate.slice(0, 10)
-        : this.dateKey(new Date(new Date(`${historyTodayKey}T00:00:00Z`).getTime() - 29 * 86_400_000));
+        : this.dateKey(
+            new Date(
+              new Date(`${historyTodayKey}T00:00:00Z`).getTime() -
+                29 * 86_400_000,
+            ),
+          );
     const historyDates: string[] = [];
     const historyCursor = attendanceDateFromKey(historyStartKey);
     const historyEnd = attendanceDateFromKey(historyTodayKey);
@@ -3379,14 +3465,17 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     }
     const historyRows: DailyAttendanceRow[] = [];
     for (const historyDate of historyDates) {
-      const daily = await this.findAll({
-        employeeId: historyEmployeeId,
-        date: historyDate,
-        page: 1,
-        limit: 1,
-        summaryMode: 'none',
-        status: query.status,
-      }, user);
+      const daily = await this.findAll(
+        {
+          employeeId: historyEmployeeId,
+          date: historyDate,
+          page: 1,
+          limit: 1,
+          summaryMode: 'none',
+          status: query.status,
+        },
+        user,
+      );
       if (daily.data[0]) historyRows.push(daily.data[0]);
     }
     const historyPage = query.page ?? 1;
@@ -3418,9 +3507,10 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     if (!query.all && !query.fromDate && rangeStart) {
       rangeStart!.setUTCDate(rangeStart!.getUTCDate() - 29);
     }
-    const persistedStatus: AttendanceStatus | undefined = query.status === 'LATE'
-      ? undefined
-      : query.status as AttendanceStatus | undefined;
+    const persistedStatus: AttendanceStatus | undefined =
+      query.status === 'LATE'
+        ? undefined
+        : (query.status as AttendanceStatus | undefined);
     const where: Prisma.AttendanceWhereInput = {
       employeeId,
       organizationId,
@@ -3510,6 +3600,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         overtimeHours: row.overtimeHours,
         status: row.status,
         isShootDay: row.isShootDay,
+        shootDuration: row.shootDuration,
         scheduledDayType: row.scheduledDayType,
         attendanceSource: row.attendanceSource,
         creditedTaskId: row.creditedTaskId,
@@ -3671,6 +3762,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
           ? AttendanceStatus.PRESENT
           : AttendanceStatus.NOT_SCHEDULED,
         isShootDay: false,
+        shootDuration: null,
         shiftDetails:
           activeSessionDetails?.shiftDetails ?? employee.shift ?? null,
         activeSession: activeSessionDetails,
@@ -3694,6 +3786,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       overtimeHours: row.overtimeHours,
       status: activeSessionDetails ? AttendanceStatus.PRESENT : row.status,
       isShootDay: row.isShootDay,
+      shootDuration: row.shootDuration,
       shiftDetails: activeSessionDetails?.shiftDetails ?? row.shiftDetails,
       activeSession: activeSessionDetails,
       activeAttendance,
@@ -4008,6 +4101,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       lateMinutes: number;
       overtimeHours: number;
       isShootDay: boolean;
+      shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
       scheduledDayType?: string;
       attendanceSource?: string;
       creditedTaskId?: number | null;
@@ -4165,6 +4259,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         day: dayNumber,
         status: effectiveStatus,
         isShootDay: attendance?.isShootDay ?? false,
+        shootDuration: attendance?.shootDuration ?? null,
         scheduledDayType: attendance?.scheduledDayType,
         attendanceSource: attendance?.attendanceSource,
         creditedTaskId: attendance?.creditedTaskId ?? null,
@@ -6334,7 +6429,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
         0,
         Number((effectiveRequiredHours - workingHours).toFixed(2)),
       );
-      const status = hasOpenSession
+      const calculatedStatus = hasOpenSession
         ? AttendanceStatus.PRESENT
         : attendanceStatusForWorkedHours(
             workingHours,
@@ -6365,7 +6460,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
 
       const existing = await tx.attendance.findUnique({
         where: { employeeId_date: { employeeId, date } },
-        select: { id: true },
+        select: { id: true, shootDuration: true },
       });
       let attendanceId: number;
       if (existing) {
@@ -6383,7 +6478,10 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
             overtimeHours,
             shortfallHours,
             lateMinutes,
-            status,
+            status:
+              existing.shootDuration === 'HALF_DAY' && workingHours > 0
+                ? AttendanceStatus.PRESENT
+                : calculatedStatus,
             checkoutSource: hasOpenSession
               ? null
               : lastSession.session.checkoutSource,
@@ -6408,7 +6506,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
             overtimeHours,
             shortfallHours,
             lateMinutes,
-            status,
+            status: calculatedStatus,
             checkoutSource: hasOpenSession
               ? null
               : lastSession.session.checkoutSource,
@@ -6878,6 +6976,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
           shortfallHours,
           lateMinutes,
           status,
+          isShootDay: dto.shootDuration != null,
+          shootDuration: dto.shootDuration ?? null,
+          attendanceSource: dto.shootDuration ? 'ADMIN' : 'STANDARD',
           isPaidLeave: leave ? Boolean(leave.isPaid ?? true) : null,
           ...(checkOut
             ? {
@@ -6899,6 +7000,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
           shortfallHours,
           lateMinutes,
           status,
+          isShootDay: dto.shootDuration != null,
+          shootDuration: dto.shootDuration ?? null,
+          attendanceSource: dto.shootDuration ? 'ADMIN' : 'STANDARD',
           isPaidLeave: leave ? Boolean(leave.isPaid ?? true) : null,
           checkoutSource: checkOut ? AttendanceCheckoutSource.ADMIN_EDIT : null,
           checkoutActorId: checkOut ? user.userId : null,
@@ -7672,6 +7776,14 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
             shortfallHours,
             lateMinutes,
             status,
+            ...(dto.shootDuration !== undefined
+              ? {
+                  isShootDay: dto.shootDuration !== null,
+                  shootDuration: dto.shootDuration,
+                  attendanceSource: dto.shootDuration ? 'ADMIN' : 'STANDARD',
+                  creditedTaskId: dto.shootDuration ? null : record.creditedTaskId,
+                }
+              : {}),
             isPaidLeave: leave ? Boolean(leave.isPaid ?? true) : null,
           },
           include: { employee: true, shift: true, breaks: true },
@@ -8447,31 +8559,31 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
             );
             const shootAssignment = tx.task?.findFirst
               ? await tx.task.findFirst({
-              where: {
-                taskType: 'SHOOT',
-                shootDate: { lte: target },
-                deletedAt: null,
-                AND: [
-                  {
-                    OR: [
-                      { shootEndDate: { gte: target } },
-                      { shootEndDate: null },
-                    ],
-                  },
-                  {
-                    OR: [
-                      { assignedToId: employee.id },
+                  where: {
+                    taskType: 'SHOOT',
+                    shootDate: { lte: target },
+                    deletedAt: null,
+                    AND: [
                       {
-                        shootCrew: {
-                          some: { user: { employeeId: employee.id } },
-                        },
+                        OR: [
+                          { shootEndDate: { gte: target } },
+                          { shootEndDate: null },
+                        ],
+                      },
+                      {
+                        OR: [
+                          { assignedToId: employee.id },
+                          {
+                            shootCrew: {
+                              some: { user: { employeeId: employee.id } },
+                            },
+                          },
+                        ],
                       },
                     ],
                   },
-                ],
-              },
-              select: { id: true },
-            })
+                  select: { id: true },
+                })
               : await tx.taskCrewAssignment.findFirst({
                   where: {
                     user: { employeeId: employee.id },
@@ -8495,9 +8607,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
               shootAssignment && 'taskId' in shootAssignment
                 ? shootAssignment.taskId
                 : shootAssignment?.id;
-            const shootCreditEligible = Boolean(
-              shootAssignment && !leave,
-            );
+            const shootCreditEligible = Boolean(shootAssignment && !leave);
             const scheduledDayType = isCorporateHoliday
               ? 'CORPORATE_HOLIDAY'
               : this.isWeeklyHoliday(target, shift)
@@ -8530,6 +8640,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                 requiredHours: shift.requiredHours,
                 isPaidLeave: leave ? Boolean(leave.isPaid ?? true) : null,
                 isShootDay: shootCreditEligible,
+                shootDuration: shootCreditEligible ? 'FULL_DAY' : null,
                 scheduledDayType,
                 attendanceSource: shootCreditEligible
                   ? 'SHOOT_ASSIGNMENT'
@@ -8566,6 +8677,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                 data: {
                   status: AttendanceStatus.PRESENT,
                   isShootDay: true,
+                  shootDuration: 'FULL_DAY',
                   scheduledDayType,
                   attendanceSource: 'SHOOT_ASSIGNMENT',
                   creditedTaskId: shootAssignment ? shootTaskId : null,
@@ -8588,6 +8700,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                   attendanceSource: 'SHOOT_ASSIGNMENT',
                   creditedTaskId: shootTaskId,
                   isShootDay: true,
+                  shootDuration: 'FULL_DAY',
                 },
               });
             }

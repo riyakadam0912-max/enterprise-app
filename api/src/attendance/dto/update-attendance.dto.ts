@@ -60,6 +60,10 @@ export class UpdateAttendanceDto {
   status?: (typeof STATUSES)[number];
 
   @IsOptional()
+  @IsIn(['FULL_DAY', 'HALF_DAY'])
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
+
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
   @ValidateNested({ each: true })

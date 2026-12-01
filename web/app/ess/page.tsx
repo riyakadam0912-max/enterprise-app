@@ -9,6 +9,7 @@ import { useMyProfile, useAttendanceToday, useLeaveBalance, useMyPayslips, useCh
 import { formatDate } from '@/utils/dateUtils';
 import { formatHoursDuration } from '@/lib/time-format';
 import { AlertCircle, Clock, Briefcase, FileText, Receipt, ChevronRight } from 'lucide-react';
+import ShootAttendanceButton, { shootAttendanceLabel } from '@/components/attendance/ShootAttendanceButton';
 
 export default function ESSDashboardPage() {
   const session = useAuthSession();
@@ -125,7 +126,9 @@ function EmployeeESSDashboardPage() {
               <div>
                 <p className="text-xs text-gray-600 uppercase">Status</p>
                 <p className="text-lg font-bold text-gray-900">
-                  {attendance?.status === 'NOT_CHECKED_IN'
+                  {attendance?.isShootDay
+                    ? shootAttendanceLabel(attendance.shootDuration, Boolean(attendance.checkIn))
+                    : attendance?.status === 'NOT_CHECKED_IN'
                     ? 'Not Checked In'
                     : attendance?.status === 'CHECKED_IN'
                     ? 'Checked In'
@@ -171,6 +174,13 @@ function EmployeeESSDashboardPage() {
                   {checkOutLoading ? 'Checking...' : 'Check Out'}
                 </button>
               </div>
+              <ShootAttendanceButton
+                shootDuration={attendance?.shootDuration}
+                hasOfficeAttendance={Boolean(attendance?.checkIn)}
+                disabled={attendanceLoading || checkInLoading || checkOutLoading || Boolean(attendance?.checkOut)}
+                onSaved={refetchAttendance}
+                onError={(message) => { setCheckInErrorMsg(message); setShowCheckInError(true); }}
+              />
             </div>
           </div>
 

@@ -432,6 +432,8 @@ export class EmployeeSelfServiceService {
         checkIn: null,
         checkOut: null,
         workingHours: 0,
+        isShootDay: false,
+        shootDuration: null,
         shift: employee?.shift
           ? {
               name: employee.shift.name,
@@ -448,6 +450,8 @@ export class EmployeeSelfServiceService {
       checkIn: attendance.checkIn,
       checkOut: attendance.checkOut,
       workingHours: attendance.workingHours,
+      isShootDay: attendance.isShootDay,
+      shootDuration: attendance.shootDuration,
       lateMinutes: attendance.lateMinutes,
       overtimeHours: attendance.overtimeHours,
       shift: attendance.shift
@@ -478,6 +482,8 @@ export class EmployeeSelfServiceService {
       workingHours: att.workingHours,
       lateMinutes: att.lateMinutes,
       overtimeHours: att.overtimeHours,
+      isShootDay: att.isShootDay,
+      shootDuration: att.shootDuration,
       shift: att.shift
         ? {
             name: att.shift.name,

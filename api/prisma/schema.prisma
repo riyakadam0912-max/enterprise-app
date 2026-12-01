@@ -438,6 +438,7 @@ model Attendance {
   shortfallHours  Float                     @default(0)
   remarks         String?
   isShootDay      Boolean                   @default(false)
+  shootDuration   ShootAttendanceDuration?
   scheduledDayType AttendanceScheduledDayType @default(WORKING_DAY)
   attendanceSource AttendanceCreditSource     @default(STANDARD)
   creditedTaskId   Int?
@@ -2706,7 +2707,13 @@ enum AttendanceCreditSource {
   PUNCH
   TASK_WORK
   SHOOT_ASSIGNMENT
+  SHOOT_SELF_REPORTED
   ADMIN
+}
+
+enum ShootAttendanceDuration {
+  FULL_DAY
+  HALF_DAY
 }
 
 enum AttendanceCheckoutSource {

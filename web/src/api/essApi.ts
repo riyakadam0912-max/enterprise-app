@@ -40,6 +40,8 @@ export interface AttendanceStatus {
   calculationMode?: 'FIXED_ATTENDANCE' | 'LEGACY_FLEXIBLE' | 'TASK_TRACKED';
   breaks?: { startedAt: string; endedAt: string | null }[];
   onBreak?: boolean;
+  isShootDay?: boolean;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   lateMinutes?: number;
   overtimeHours?: number;
   shift: {
@@ -64,6 +66,8 @@ export interface AttendanceRecord {
   calculationMode?: 'FIXED_ATTENDANCE' | 'LEGACY_FLEXIBLE' | 'TASK_TRACKED';
   lateMinutes: number;
   overtimeHours: number;
+  isShootDay?: boolean;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   shift: {
     name: string;
     startTime: string;

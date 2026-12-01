@@ -68,6 +68,7 @@ export interface AttendanceRecord {
   overtimeHours: number;
   status: AttendanceStatus;
   isShootDay?: boolean;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   scheduledDayType?: AttendanceScheduledDayType;
   attendanceSource?: AttendanceCreditSource;
   creditedTaskId?: number | null;
@@ -155,6 +156,7 @@ export interface MyAttendanceResponse {
   onBreak?: boolean;
   status: AttendanceStatus;
   isShootDay?: boolean;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   shiftDetails: ShiftDetails | null;
 }
 
@@ -272,6 +274,7 @@ export interface AttendanceFilters {
   department?: string;
   date?: string;
   status?: AttendanceStatus;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   attentionFilter?: 'WORKING' | 'NOT_CHECKED_IN' | 'LATE' | 'FOLLOW_UP';
 }
 
@@ -327,6 +330,7 @@ export interface UpdateAttendancePayload {
   checkIn?: string;
   checkOut?: string;
   status?: AttendanceStatus;
+  shootDuration?: 'FULL_DAY' | 'HALF_DAY' | null;
   breaks?: { startedAt: string; endedAt: string | null }[];
 }
 
@@ -533,6 +537,16 @@ export function checkIn(data: AttendanceActionPayload): Promise<AttendanceRecord
 
 export function checkOut(data: AttendanceActionPayload): Promise<AttendanceRecord> {
   return apiClient<AttendanceRecord>('/attendance/check-out', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function markShootAttendance(data: {
+  duration: 'FULL_DAY' | 'HALF_DAY';
+  note?: string;
+}): Promise<AttendanceRecord> {
+  return apiClient<AttendanceRecord>('/attendance/shoot', {
     method: 'POST',
     body: JSON.stringify(data),
   });

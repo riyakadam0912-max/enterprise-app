@@ -9,6 +9,7 @@ import { getWorkHourBalances, startAttendanceBreak, stopAttendanceBreak, WorkHou
 import { formatDate } from '@/utils/dateUtils';
 import { formatHoursDuration } from '@/lib/time-format';
 import { AlertCircle, Clock } from 'lucide-react';
+import ShootAttendanceButton, { shootAttendanceLabel } from '@/components/attendance/ShootAttendanceButton';
 
 export default function ESSAttendancePage() {
   const session = useAuthSession();
@@ -139,7 +140,9 @@ function EmployeeESSAttendancePage() {
               <div className="border-l-4 border-blue-600 pl-4">
                 <p className="text-xs text-gray-600 uppercase mb-1">Status</p>
                 <p className="text-2xl font-bold text-gray-900">
-                  {today?.status === 'NOT_CHECKED_IN'
+                  {today?.isShootDay
+                    ? shootAttendanceLabel(today.shootDuration, Boolean(today.checkIn))
+                    : today?.status === 'NOT_CHECKED_IN'
                     ? 'Not Checked In'
                     : today?.status === 'CHECKED_IN'
                     ? 'Checked In'
@@ -257,6 +260,15 @@ function EmployeeESSAttendancePage() {
               </button>
               {!isFlexible && breakAction}
             </div>
+            <div className="mt-3">
+              <ShootAttendanceButton
+                shootDuration={today?.shootDuration}
+                hasOfficeAttendance={Boolean(today?.checkIn)}
+                disabled={todayLoading || checkInLoading || checkOutLoading || breakLoading || Boolean(today?.checkOut)}
+                onSaved={async () => { await refetchToday(); setBalances(await getWorkHourBalances()); }}
+                onError={(message) => { setErrorMsg(message); setShowError(true); }}
+              />
+            </div>
           </div>
         )}
 
@@ -339,7 +351,9 @@ function EmployeeESSAttendancePage() {
                             ? 'bg-red-100 text-red-800'
                             : 'bg-yellow-100 text-yellow-800'
                         }`}>
-                          {record.status}
+                          {record.isShootDay
+                            ? shootAttendanceLabel(record.shootDuration, Boolean(record.checkIn))
+                            : record.status}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs">
