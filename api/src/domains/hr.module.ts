@@ -6,6 +6,7 @@ import { AtsModule } from '../ats/ats.module';
 import { EmployeeSelfServiceModule } from '../employee-self-service/employee-self-service.module';
 import { PerformanceModule } from '../performance/performance.module';
 import { PayrollModule } from '../payroll/payroll.module';
+import { ResignationsModule } from '../resignations/resignations.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { PayrollModule } from '../payroll/payroll.module';
     EmployeeSelfServiceModule,
     PerformanceModule,
     PayrollModule,
+    ResignationsModule,
   ],
   exports: [
     EmployeesModule,
@@ -25,6 +27,7 @@ import { PayrollModule } from '../payroll/payroll.module';
     EmployeeSelfServiceModule,
     PerformanceModule,
     PayrollModule,
+    ResignationsModule,
   ],
 })
 export class HrModule {}

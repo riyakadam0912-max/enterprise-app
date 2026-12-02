@@ -13,6 +13,14 @@ import {
 import TableActions from '@/components/common/TableActions';
 import { reportError, retryAsync } from '@/lib/error-handling';
 import { useAuthSession } from '@/stores/auth-store';
+import {
+  approveResignation,
+  completeResignationOffboarding,
+  getResignations,
+  rejectResignation,
+  Resignation,
+  withdrawResignation,
+} from '../../../src/api/resignationsApi';
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING_MANAGER: 'bg-amber-100 text-amber-700',
@@ -20,6 +28,10 @@ const STATUS_COLORS: Record<string, string> = {
   APPROVED: 'bg-purple-500 text-white',
   REJECTED: 'bg-red-500 text-white',
   CANCELLED: 'bg-slate-200 text-slate-700',
+  SUBMITTED: 'bg-amber-100 text-amber-700',
+  OFFBOARDING_SCHEDULED: 'bg-blue-100 text-blue-700',
+  COMPLETED: 'bg-emerald-100 text-emerald-700',
+  WITHDRAWN: 'bg-slate-200 text-slate-700',
 };
 
 function formatDate(d: string | null) {
@@ -68,6 +80,7 @@ function formatApprover(value: string | null) {
 export default function AllRequestsPage() {
   const router = useRouter();
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [resignations, setResignations] = useState<Resignation[]>([]);
   const [loading, setLoading]   = useState(true);
   const [search, setSearch]     = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
@@ -77,7 +90,12 @@ export default function AllRequestsPage() {
   useEffect(() => {
     async function loadRequests() {
       try {
-        setRequests(await retryAsync(() => getLeaveRequests(), 2, 200));
+        const [leaveRows, resignationRows] = await Promise.all([
+          retryAsync(() => getLeaveRequests(), 2, 200),
+          retryAsync(() => getResignations(), 2, 200),
+        ]);
+        setRequests(leaveRows);
+        setResignations(resignationRows);
       } catch (error) {
         reportError(error, 'Unable to load leave requests');
       } finally {
@@ -125,6 +143,42 @@ export default function AllRequestsPage() {
     if (action === 'reject') await handleReject(id);
   }
 
+  async function refreshResignations() {
+    setResignations(await getResignations());
+  }
+
+  async function handleResignationAction(row: Resignation, action: string) {
+    setActionLoadingId(-row.id);
+    try {
+      if (action === 'approve') {
+        const confirmedLastWorkingDate = prompt('Confirmed last working date (YYYY-MM-DD):', row.proposedLastWorkingDate.slice(0, 10));
+        if (!confirmedLastWorkingDate) return;
+        const handover = prompt('Handover employee ID (optional):');
+        await approveResignation(row.id, {
+          confirmedLastWorkingDate,
+          handoverEmployeeId: handover ? Number(handover) : undefined,
+          disableAccessImmediately: false,
+        });
+      }
+      if (action === 'reject') {
+        const reason = prompt('Rejection reason:');
+        if (!reason) return;
+        await rejectResignation(row.id, reason);
+      }
+      if (action === 'withdraw') await withdrawResignation(row.id);
+      if (action === 'complete') {
+        if (!confirm('Complete offboarding and revoke this employee’s login access now?')) return;
+        await completeResignationOffboarding(row.id);
+      }
+      await refreshResignations();
+    } catch (error) {
+      reportError(error, 'Unable to update resignation request');
+      alert(error instanceof Error ? error.message : 'Unable to update resignation request');
+    } finally {
+      setActionLoadingId(null);
+    }
+  }
+
   return (
     <div className="p-6">
       {/* Header */}
@@ -156,6 +210,39 @@ export default function AllRequestsPage() {
               }
             }}
           />
+        </div>
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-6">
+        <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
+          <h2 className="text-sm font-semibold text-gray-800">Resignation requests</h2>
+          <p className="text-xs text-gray-500 mt-0.5">Approval confirms the last working date; access is revoked only when offboarding is completed.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wide">
+              <th className="px-4 py-3 text-left font-medium">Employee</th><th className="px-4 py-3 text-left font-medium">Resigned On</th><th className="px-4 py-3 text-left font-medium">Last Working Date</th><th className="px-4 py-3 text-left font-medium">Reason</th><th className="px-4 py-3 text-left font-medium">Status</th><th className="px-4 py-3 text-left font-medium">Actions</th>
+            </tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {resignations.length === 0 ? <tr><td colSpan={6} className="py-10 text-center text-gray-400">No resignation requests found</td></tr> : resignations.map((row) => (
+                <tr key={row.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3"><div className="font-medium text-gray-800">{row.employee.name}</div><div className="text-xs text-gray-400">{row.employee.department || row.employee.designation || ''}</div></td>
+                  <td className="px-4 py-3 text-gray-600">{formatDate(row.resignationDate)}</td>
+                  <td className="px-4 py-3 text-gray-600">{formatDate(row.confirmedLastWorkingDate || row.proposedLastWorkingDate)}{!row.confirmedLastWorkingDate && <div className="text-[11px] text-gray-400">Proposed</div>}</td>
+                  <td className="px-4 py-3 text-gray-600 max-w-64"><div className="truncate" title={row.reason}>{row.reason}</div>{row.rejectionReason && <div className="text-xs text-red-500 mt-1">{row.rejectionReason}</div>}</td>
+                  <td className="px-4 py-3"><span className={`inline-flex px-2.5 py-1 rounded text-xs font-semibold ${STATUS_COLORS[row.status] ?? 'bg-gray-100 text-gray-600'}`}>{prettyStatus(row.status)}</span></td>
+                  <td className="px-4 py-3">
+                    <select defaultValue="" disabled={actionLoadingId === -row.id || ['REJECTED', 'WITHDRAWN', 'COMPLETED'].includes(row.status)} onChange={(e) => { const action = e.target.value; e.target.value = ''; void handleResignationAction(row, action); }} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs disabled:opacity-50">
+                      <option value="">Choose action</option>
+                      {canApprove && row.status === 'SUBMITTED' && <><option value="approve">Approve</option><option value="reject">Reject</option></>}
+                      {!canApprove && row.status === 'SUBMITTED' && <option value="withdraw">Withdraw</option>}
+                      {canApprove && row.status === 'OFFBOARDING_SCHEDULED' && new Date(row.confirmedLastWorkingDate || row.proposedLastWorkingDate) <= new Date() && <option value="complete">Complete offboarding</option>}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

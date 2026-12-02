@@ -74,6 +74,8 @@ model User {
   convertedLeads               Lead[]                 @relation("LeadConvertedBy")
   ownedLeads                   Lead[]                 @relation("LeadOwner")
   ownedDeals                   Deal[]                 @relation("DealOwner")
+  submittedResignations        Resignation[]          @relation("ResignationSubmittedBy")
+  reviewedResignations         Resignation[]          @relation("ResignationReviewedBy")
 
   @@index([organizationId])
   @@index([primaryBusinessUnitId])
@@ -113,128 +115,129 @@ model AppRole {
 
 model Organization {
   attendanceReconciliationJobs AttendanceReconciliationJob[]
-  id                       Int                       @id @default(autoincrement())
-  name                     String
-  code                     String                    @unique
-  slug                     String                    @unique
-  email                    String?
-  phone                    String?
-  logoUrl                  String?
-  address                  String?
-  city                     String?
-  state                    String?
-  country                  String?
-  postalCode               String?
-  timezone                 String                    @default("UTC")
-  currency                 String                    @default("USD")
-  status                   OrganizationStatus        @default(ACTIVE)
-  website                  String?
-  gstNumber                String?
-  panNumber                String?
-  taxId                    String?
-  industry                 String?
-  employeeLimit            Int?
-  subscriptionPlan         String?
-  billingEmail             String?
-  billingAddress           String?
-  contactPerson            String?
-  contactPhone             String?
-  contactEmail             String?
-  trialStartDate           DateTime?
-  trialEndDate             DateTime?
-  parentId                 Int?
-  createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
-  deletedAt                DateTime?
-  parent                   Organization?             @relation("OrgHierarchy", fields: [parentId], references: [id])
-  children                 Organization[]            @relation("OrgHierarchy")
-  activities               Activity[]
-  activityTimelines        ActivityTimeline[]
-  activityTimelineComments ActivityTimelineComment[]
-  businessUnitAdmins       BusinessUnitAdmin[]
-  attendances              Attendance[]
-  attendanceSessions       AttendanceSession[]
-  auditLogs                AuditLog[]
-  campaignLeads            CampaignLead[]
-  candidates               Candidate[]
-  contacts                 Contact[]
-  deals                    Deal[]
-  dynamicForms             DynamicForm[]
-  employees                Employee[]
-  events                   Event[]
-  expenses                 Expense[]
-  files                    File[]
-  fileActivities           FileActivity[]
-  fileAttachments          FileAttachment[]
-  form16s                  Form16[]
-  formSubmissions          FormSubmission[]
-  goals                    Goal[]
-  goalCycles               GoalCycle[]
-  importLogs               ImportLog[]
-  interviews               Interview[]
-  invoices                 Invoice[]
-  invoiceItems             InvoiceItem[]
-  jobOpenings              JobOpening[]
-  leads                    Lead[]
-  leaveRequests            LeaveRequest[]
-  leavePolicies            LeavePolicy[]
-  leaveBalanceEntries      LeaveBalanceEntry[]
-  compOffClaims            LeaveCompOffClaim[]
-  ledgerEntries            LedgerEntry[]
-  marketingCampaigns       MarketingCampaign[]
-  marketingPosts           MarketingPost[]
-  notifications            Notification[]
-  notificationDeliveryLogs NotificationDeliveryLog[]
-  notificationPreferences  NotificationPreference[]
-  notificationRecipients   NotificationRecipient[]
-  payments                 Payment[]
-  payrollConfigs           PayrollConfig[]
-  payrollCycles            PayrollCycle[]
-  payrollDeductions        PayrollDeduction[]
-  payrollEarnings          PayrollEarnings[]
-  payrollEntries           PayrollEntry[]
-  payslips                 Payslip[]
-  performanceReviews       PerformanceReview[]
-  products                 Product[]
-  productCategories        ProductCategory[]
-  projects                 Project[]
-  projectLinks             ProjectLink[]
-  projectMembers           ProjectMember[]
-  projectMessages          ProjectMessage[]
-  quotes                   Quote[]
-  quoteItems               QuoteItem[]
-  salaryStructures         SalaryStructure[]
-  salaryTemplates          SalaryTemplate[]
-  salaryTemplateComponents SalaryTemplateComponent[]
-  salaryStructureComponents SalaryStructureComponent[]
-  shifts                   Shift[]
-  tasks                    Task[]
-  taskMessages             TaskMessage[]
-  taxDeclarations          TaxDeclaration[]
-  tickets                  Ticket[]
-  timesheets               Timesheet[]
-  taskTimerSessions        TaskTimerSession[]
-  taskChecklistItems       TaskChecklistItem[]
-  taskWatchers             TaskWatcher[]
-  users                    User[]
-  workflowActions          WorkflowAction[]
-  workflowAssignments      WorkflowAssignment[]
-  workflowComments         WorkflowComment[]
-  workflowHistories        WorkflowHistory[]
-  workflowInstances        WorkflowInstance[]
-  workflowNotifications    WorkflowNotification[]
-  workflowSteps            WorkflowStep[]
-  businessUnits            BusinessUnit[]
-  holidays                 Holiday[]                 @relation("HolidayOrganization")
-  familyHolidays           Holiday[]                 @relation("HolidayFamilyRoot")
-  clientProfiles           ClientProfile[]
-  clientInvitations        ClientInvitation[]
-  customers                Customer[]
-  projectMilestones        ProjectMilestone[]
-  taskLists                TaskList[]
-  taskDependencies         TaskDependency[]
-  projectIssues            ProjectIssue[]
-  projectBaselines         ProjectBaseline[]
+  id                           Int                           @id @default(autoincrement())
+  name                         String
+  code                         String                        @unique
+  slug                         String                        @unique
+  email                        String?
+  phone                        String?
+  logoUrl                      String?
+  address                      String?
+  city                         String?
+  state                        String?
+  country                      String?
+  postalCode                   String?
+  timezone                     String                        @default("UTC")
+  currency                     String                        @default("USD")
+  status                       OrganizationStatus            @default(ACTIVE)
+  website                      String?
+  gstNumber                    String?
+  panNumber                    String?
+  taxId                        String?
+  industry                     String?
+  employeeLimit                Int?
+  subscriptionPlan             String?
+  billingEmail                 String?
+  billingAddress               String?
+  contactPerson                String?
+  contactPhone                 String?
+  contactEmail                 String?
+  trialStartDate               DateTime?
+  trialEndDate                 DateTime?
+  parentId                     Int?
+  createdAt                    DateTime                      @default(now())
+  updatedAt                    DateTime                      @updatedAt
+  deletedAt                    DateTime?
+  parent                       Organization?                 @relation("OrgHierarchy", fields: [parentId], references: [id])
+  children                     Organization[]                @relation("OrgHierarchy")
+  activities                   Activity[]
+  activityTimelines            ActivityTimeline[]
+  activityTimelineComments     ActivityTimelineComment[]
+  businessUnitAdmins           BusinessUnitAdmin[]
+  attendances                  Attendance[]
+  attendanceSessions           AttendanceSession[]
+  auditLogs                    AuditLog[]
+  campaignLeads                CampaignLead[]
+  candidates                   Candidate[]
+  contacts                     Contact[]
+  deals                        Deal[]
+  dynamicForms                 DynamicForm[]
+  employees                    Employee[]
+  events                       Event[]
+  expenses                     Expense[]
+  files                        File[]
+  fileActivities               FileActivity[]
+  fileAttachments              FileAttachment[]
+  form16s                      Form16[]
+  formSubmissions              FormSubmission[]
+  goals                        Goal[]
+  goalCycles                   GoalCycle[]
+  importLogs                   ImportLog[]
+  interviews                   Interview[]
+  invoices                     Invoice[]
+  invoiceItems                 InvoiceItem[]
+  jobOpenings                  JobOpening[]
+  leads                        Lead[]
+  leaveRequests                LeaveRequest[]
+  resignations                 Resignation[]
+  leavePolicies                LeavePolicy[]
+  leaveBalanceEntries          LeaveBalanceEntry[]
+  compOffClaims                LeaveCompOffClaim[]
+  ledgerEntries                LedgerEntry[]
+  marketingCampaigns           MarketingCampaign[]
+  marketingPosts               MarketingPost[]
+  notifications                Notification[]
+  notificationDeliveryLogs     NotificationDeliveryLog[]
+  notificationPreferences      NotificationPreference[]
+  notificationRecipients       NotificationRecipient[]
+  payments                     Payment[]
+  payrollConfigs               PayrollConfig[]
+  payrollCycles                PayrollCycle[]
+  payrollDeductions            PayrollDeduction[]
+  payrollEarnings              PayrollEarnings[]
+  payrollEntries               PayrollEntry[]
+  payslips                     Payslip[]
+  performanceReviews           PerformanceReview[]
+  products                     Product[]
+  productCategories            ProductCategory[]
+  projects                     Project[]
+  projectLinks                 ProjectLink[]
+  projectMembers               ProjectMember[]
+  projectMessages              ProjectMessage[]
+  quotes                       Quote[]
+  quoteItems                   QuoteItem[]
+  salaryStructures             SalaryStructure[]
+  salaryTemplates              SalaryTemplate[]
+  salaryTemplateComponents     SalaryTemplateComponent[]
+  salaryStructureComponents    SalaryStructureComponent[]
+  shifts                       Shift[]
+  tasks                        Task[]
+  taskMessages                 TaskMessage[]
+  taxDeclarations              TaxDeclaration[]
+  tickets                      Ticket[]
+  timesheets                   Timesheet[]
+  taskTimerSessions            TaskTimerSession[]
+  taskChecklistItems           TaskChecklistItem[]
+  taskWatchers                 TaskWatcher[]
+  users                        User[]
+  workflowActions              WorkflowAction[]
+  workflowAssignments          WorkflowAssignment[]
+  workflowComments             WorkflowComment[]
+  workflowHistories            WorkflowHistory[]
+  workflowInstances            WorkflowInstance[]
+  workflowNotifications        WorkflowNotification[]
+  workflowSteps                WorkflowStep[]
+  businessUnits                BusinessUnit[]
+  holidays                     Holiday[]                     @relation("HolidayOrganization")
+  familyHolidays               Holiday[]                     @relation("HolidayFamilyRoot")
+  clientProfiles               ClientProfile[]
+  clientInvitations            ClientInvitation[]
+  customers                    Customer[]
+  projectMilestones            ProjectMilestone[]
+  taskLists                    TaskList[]
+  taskDependencies             TaskDependency[]
+  projectIssues                ProjectIssue[]
+  projectBaselines             ProjectBaseline[]
 
   @@index([status])
   @@index([createdAt])
@@ -366,6 +369,7 @@ model Employee {
   taxDeclarations       TaxDeclaration[]
   user                  User?                     @relation("UserEmployee")
   assignedProjects      Project[]                 @relation("ProjectAssignedEmployees")
+  resignations          Resignation[]
 
   @@index([organizationId])
   @@index([businessUnitId])
@@ -401,54 +405,54 @@ model Shift {
 }
 
 model EmployeeShiftAssignment {
-  policyInferred Boolean @default(false)
-  id            Int       @id @default(autoincrement())
-  employeeId    Int
-  shiftId       Int
-  effectiveFrom DateTime
-  effectiveTo   DateTime?
-  createdAt     DateTime  @default(now())
-  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  shift         Shift     @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  policyInferred Boolean   @default(false)
+  id             Int       @id @default(autoincrement())
+  employeeId     Int
+  shiftId        Int
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  createdAt      DateTime  @default(now())
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift          Shift     @relation(fields: [shiftId], references: [id], onDelete: Restrict)
 
   @@index([employeeId, effectiveFrom, effectiveTo])
   @@index([shiftId])
 }
 
 model Attendance {
-  manuallyCorrected Boolean                   @default(false)
-  version         Int                       @default(1)
-  id              Int                       @id @default(autoincrement())
-  employeeId      Int
-  date            DateTime
-  checkIn         DateTime?
-  checkOut        DateTime?
-  workingHours    Float?
-  taskHours       Float                     @default(0)
-  status          AttendanceStatus
-  createdAt       DateTime                  @default(now())
-  shiftId         Int?
-  deletedAt       DateTime?
-  isAutoClosed    Boolean                   @default(false)
-  checkoutSource  AttendanceCheckoutSource?
-  checkoutActorId Int?
-  isPaidLeave     Boolean?
-  lateMinutes     Int                       @default(0)
-  overtimeHours   Float                     @default(0)
-  shortfallHours  Float                     @default(0)
-  remarks         String?
-  isShootDay      Boolean                   @default(false)
-  shootDuration   ShootAttendanceDuration?
-  scheduledDayType AttendanceScheduledDayType @default(WORKING_DAY)
-  attendanceSource AttendanceCreditSource     @default(STANDARD)
-  creditedTaskId   Int?
-  requiredHours   Float?
-  organizationId  Int
-  employee        Employee                  @relation(fields: [employeeId], references: [id])
-  checkoutActor   User?                     @relation("AttendanceCheckoutActor", fields: [checkoutActorId], references: [id], onDelete: SetNull)
-  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  shift           Shift?                    @relation(fields: [shiftId], references: [id])
-  breaks          AttendanceBreak[]
+  manuallyCorrected Boolean                    @default(false)
+  version           Int                        @default(1)
+  id                Int                        @id @default(autoincrement())
+  employeeId        Int
+  date              DateTime
+  checkIn           DateTime?
+  checkOut          DateTime?
+  workingHours      Float?
+  taskHours         Float                      @default(0)
+  status            AttendanceStatus
+  createdAt         DateTime                   @default(now())
+  shiftId           Int?
+  deletedAt         DateTime?
+  isAutoClosed      Boolean                    @default(false)
+  checkoutSource    AttendanceCheckoutSource?
+  checkoutActorId   Int?
+  isPaidLeave       Boolean?
+  lateMinutes       Int                        @default(0)
+  overtimeHours     Float                      @default(0)
+  shortfallHours    Float                      @default(0)
+  remarks           String?
+  isShootDay        Boolean                    @default(false)
+  shootDuration     ShootAttendanceDuration?
+  scheduledDayType  AttendanceScheduledDayType @default(WORKING_DAY)
+  attendanceSource  AttendanceCreditSource     @default(STANDARD)
+  creditedTaskId    Int?
+  requiredHours     Float?
+  organizationId    Int
+  employee          Employee                   @relation(fields: [employeeId], references: [id])
+  checkoutActor     User?                      @relation("AttendanceCheckoutActor", fields: [checkoutActorId], references: [id], onDelete: SetNull)
+  organization      Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shift             Shift?                     @relation(fields: [shiftId], references: [id])
+  breaks            AttendanceBreak[]
 
   @@unique([employeeId, date])
   @@index([date])
@@ -456,18 +460,19 @@ model Attendance {
 }
 
 model AttendanceReconciliationJob {
-  id             Int @id @default(autoincrement())
+  id             Int          @id @default(autoincrement())
   organizationId Int
-  date           DateTime @db.Date
-  cursor         Int @default(0)
+  date           DateTime     @db.Date
+  cursor         Int          @default(0)
   leaseOwner     String?
   leaseUntil     DateTime?
-  attempts       Int @default(0)
+  attempts       Int          @default(0)
   completedAt    DateTime?
   lastError      String?
-  updatedAt      DateTime @default(now()) @updatedAt
+  updatedAt      DateTime     @default(now()) @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
   @@unique([organizationId, date])
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 model AttendanceBreak {
@@ -619,42 +624,42 @@ model LedgerEntry {
 }
 
 model Lead {
-  id               Int            @id @default(autoincrement())
-  name             String
-  email            String?
-  phone            String?
-  status           String         @default("New")
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  company          String?
-  notes            String?
-  source           String?
-  assignedTo       String?
-  contactedDate    DateTime?
-  createdBy        String?
-  leadOwner        String?
-  leadScore        Int?
-  nextFollowUp     DateTime?
-  assignedToId     Int?
-  ownerUserId      Int?
-  convertedAt      DateTime?
-  convertedById    Int?
-  convertedContactId Int?
+  id                  Int            @id @default(autoincrement())
+  name                String
+  email               String?
+  phone               String?
+  status              String         @default("New")
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  company             String?
+  notes               String?
+  source              String?
+  assignedTo          String?
+  contactedDate       DateTime?
+  createdBy           String?
+  leadOwner           String?
+  leadScore           Int?
+  nextFollowUp        DateTime?
+  assignedToId        Int?
+  ownerUserId         Int?
+  convertedAt         DateTime?
+  convertedById       Int?
+  convertedContactId  Int?
   convertedCustomerId Int?
-  convertedDealId  Int?          @unique
-  deletedAt        DateTime?
-  organizationId   Int
-  activities       Activity[]
-  campaignLeads    CampaignLead[]
-  deals            Deal[]
-  assignedEmployee Employee?      @relation("LeadAssignee", fields: [assignedToId], references: [id])
-  convertedBy      User?          @relation("LeadConvertedBy", fields: [convertedById], references: [id], onDelete: SetNull)
-  ownerUser        User?          @relation("LeadOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
-  convertedContact Contact?       @relation("LeadConvertedContact", fields: [convertedContactId], references: [id], onDelete: SetNull)
-  convertedCustomer Customer?     @relation("LeadConvertedCustomer", fields: [convertedCustomerId], references: [id], onDelete: SetNull)
-  convertedDeal    Deal?          @relation("LeadConvertedDeal", fields: [convertedDealId], references: [id], onDelete: SetNull)
-  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tasks            Task[]
+  convertedDealId     Int?           @unique
+  deletedAt           DateTime?
+  organizationId      Int
+  activities          Activity[]
+  campaignLeads       CampaignLead[]
+  deals               Deal[]
+  assignedEmployee    Employee?      @relation("LeadAssignee", fields: [assignedToId], references: [id])
+  convertedBy         User?          @relation("LeadConvertedBy", fields: [convertedById], references: [id], onDelete: SetNull)
+  ownerUser           User?          @relation("LeadOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  convertedContact    Contact?       @relation("LeadConvertedContact", fields: [convertedContactId], references: [id], onDelete: SetNull)
+  convertedCustomer   Customer?      @relation("LeadConvertedCustomer", fields: [convertedCustomerId], references: [id], onDelete: SetNull)
+  convertedDeal       Deal?          @relation("LeadConvertedDeal", fields: [convertedDealId], references: [id], onDelete: SetNull)
+  organization        Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tasks               Task[]
 
   @@index([organizationId])
   @@index([organizationId, convertedAt])
@@ -719,33 +724,33 @@ model Timesheet {
 }
 
 model Deal {
-  id               Int          @id @default(autoincrement())
-  title            String
-  value            Float
-  stage            String       @default("NEW")
-  probability      Float?
-  closeDate        DateTime?
-  leadId           Int?
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
-  actualCloseDate  DateTime?
-  contact          String?
-  owner            String?
-  pipeline         String?
-  contactId        Int?
-  assignedToId     Int?
-  ownerUserId      Int?
-  deletedAt        DateTime?
-  organizationId   Int
-  activities       Activity[]
-  assignedEmployee Employee?    @relation("DealAssignee", fields: [assignedToId], references: [id])
-  ownerUser        User?        @relation("DealOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
-  linkedContact    Contact?     @relation("ContactToDeals", fields: [contactId], references: [id])
-  lead             Lead?        @relation(fields: [leadId], references: [id])
-  convertedFromLead Lead?       @relation("LeadConvertedDeal")
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  quotes           Quote[]
-  tasks            Task[]
+  id                Int          @id @default(autoincrement())
+  title             String
+  value             Float
+  stage             String       @default("NEW")
+  probability       Float?
+  closeDate         DateTime?
+  leadId            Int?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  actualCloseDate   DateTime?
+  contact           String?
+  owner             String?
+  pipeline          String?
+  contactId         Int?
+  assignedToId      Int?
+  ownerUserId       Int?
+  deletedAt         DateTime?
+  organizationId    Int
+  activities        Activity[]
+  assignedEmployee  Employee?    @relation("DealAssignee", fields: [assignedToId], references: [id])
+  ownerUser         User?        @relation("DealOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  linkedContact     Contact?     @relation("ContactToDeals", fields: [contactId], references: [id])
+  lead              Lead?        @relation(fields: [leadId], references: [id])
+  convertedFromLead Lead?        @relation("LeadConvertedDeal")
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quotes            Quote[]
+  tasks             Task[]
 
   @@index([organizationId])
 }
@@ -802,17 +807,17 @@ model Task {
   lead                    Lead?                @relation(fields: [leadId], references: [id])
   organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   projectRef              Project?             @relation("ProjectTasks", fields: [projectId], references: [id])
-  milestoneId              Int?
-  taskListId               Int?
-  milestone                ProjectMilestone?   @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
-  taskList                 TaskList?           @relation(fields: [taskListId], references: [id], onDelete: SetNull)
+  milestoneId             Int?
+  taskListId              Int?
+  milestone               ProjectMilestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  taskList                TaskList?            @relation(fields: [taskListId], references: [id], onDelete: SetNull)
   reviewedByUser          User?                @relation("TaskReviewedBy", fields: [reviewedBy], references: [id])
   timerSessions           TaskTimerSession[]
   shootCrew               TaskCrewAssignment[]
   timesheets              Timesheet[]          @relation("TaskTimesheets")
   messages                TaskMessage[]
-  outgoingDependencies    TaskDependency[]      @relation("TaskDependencyFrom")
-  incomingDependencies    TaskDependency[]      @relation("TaskDependencyTo")
+  outgoingDependencies    TaskDependency[]     @relation("TaskDependencyFrom")
+  incomingDependencies    TaskDependency[]     @relation("TaskDependencyTo")
   projectIssues           ProjectIssue[]
   checklistItems          TaskChecklistItem[]
   watchers                TaskWatcher[]
@@ -838,23 +843,23 @@ model TaskCrewAssignment {
 }
 
 model TaskTimerSession {
-  id               Int                 @id @default(autoincrement())
-  taskId           Int
-  userId           Int
-  organizationId   Int
-  status           String              @default("RUNNING")
-  durationSeconds  Int
-  remainingSeconds Int
-  startedAt        DateTime?
-  totalSeconds     Int                 @default(0)
-  subsecondMilliseconds Int            @default(0)
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  task             Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  timesheet        Timesheet?
-  intervals        TaskTimerInterval[]
+  id                    Int                 @id @default(autoincrement())
+  taskId                Int
+  userId                Int
+  organizationId        Int
+  status                String              @default("RUNNING")
+  durationSeconds       Int
+  remainingSeconds      Int
+  startedAt             DateTime?
+  totalSeconds          Int                 @default(0)
+  subsecondMilliseconds Int                 @default(0)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  task                  Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  timesheet             Timesheet?
+  intervals             TaskTimerInterval[]
 
   @@index([taskId, status])
   @@index([userId, status])
@@ -943,6 +948,33 @@ model LeaveRequest {
 
   @@index([organizationId])
   @@index([organizationId, requestType, status, startDate])
+}
+
+model Resignation {
+  id                       Int               @id @default(autoincrement())
+  employeeId               Int
+  organizationId           Int
+  resignationDate          DateTime          @db.Date
+  proposedLastWorkingDate  DateTime          @db.Date
+  confirmedLastWorkingDate DateTime?         @db.Date
+  reason                   String
+  remarks                  String?
+  status                   ResignationStatus @default(SUBMITTED)
+  submittedByUserId        Int
+  reviewedByUserId         Int?
+  reviewedAt               DateTime?
+  rejectionReason          String?
+  offboardingSummary       Json?
+  completedAt              DateTime?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+  employee                 Employee          @relation(fields: [employeeId], references: [id])
+  organization             Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  submittedBy              User              @relation("ResignationSubmittedBy", fields: [submittedByUserId], references: [id])
+  reviewedBy               User?             @relation("ResignationReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, createdAt])
+  @@index([employeeId, status])
 }
 
 model LeavePolicy {
@@ -1324,56 +1356,56 @@ model ProjectMember {
 }
 
 model Contact {
-  id             Int             @id @default(autoincrement())
-  contactName    String
-  email          String?
-  phoneNumber    String?
-  company        String?
-  jobTitle       String?
-  leadSource     String?
-  address        String?
-  website        String?
-  linkedin       String?
-  contactStatus  String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  deletedAt      DateTime?
-  organizationId Int
-  activities     Activity[]
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  deals          Deal[]          @relation("ContactToDeals")
-  convertedFromLeads Lead[]      @relation("LeadConvertedContact")
-  quotes         Quote[]
-  clientProfiles ClientProfile[]
+  id                 Int             @id @default(autoincrement())
+  contactName        String
+  email              String?
+  phoneNumber        String?
+  company            String?
+  jobTitle           String?
+  leadSource         String?
+  address            String?
+  website            String?
+  linkedin           String?
+  contactStatus      String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  deletedAt          DateTime?
+  organizationId     Int
+  activities         Activity[]
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deals              Deal[]          @relation("ContactToDeals")
+  convertedFromLeads Lead[]          @relation("LeadConvertedContact")
+  quotes             Quote[]
+  clientProfiles     ClientProfile[]
 
   @@index([organizationId])
 }
 
 model Customer {
-  id             Int             @id @default(autoincrement())
-  organizationId Int
-  customerName   String
-  shortName      String?
-  customerType   CustomerType    @default(BUSINESS)
-  addressLine1   String?
-  addressLine2   String?
-  city           String?
-  state          String?
-  country        String?
-  zipCode        String?
-  webAddress     String?
-  email          String?
-  phoneNumber    String?
-  status         String          @default("ACTIVE")
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  deletedAt      DateTime?
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  projects       Project[]
-  convertedFromLeads Lead[]   @relation("LeadConvertedCustomer")
-  clientProfiles ClientProfile[]
-  quotes         Quote[]
-  invoices       Invoice[]
+  id                 Int             @id @default(autoincrement())
+  organizationId     Int
+  customerName       String
+  shortName          String?
+  customerType       CustomerType    @default(BUSINESS)
+  addressLine1       String?
+  addressLine2       String?
+  city               String?
+  state              String?
+  country            String?
+  zipCode            String?
+  webAddress         String?
+  email              String?
+  phoneNumber        String?
+  status             String          @default("ACTIVE")
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  deletedAt          DateTime?
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projects           Project[]
+  convertedFromLeads Lead[]          @relation("LeadConvertedCustomer")
+  clientProfiles     ClientProfile[]
+  quotes             Quote[]
+  invoices           Invoice[]
 
   @@index([organizationId])
   @@index([customerName])
@@ -2045,39 +2077,39 @@ model WorkflowNotification {
 }
 
 model SalaryStructure {
-  id                  Int          @id @default(autoincrement())
-  employeeId          Int
-  basic               Float        @default(0)
-  hra                 Float        @default(0)
-  allowances          Float        @default(0)
-  deductions          Float        @default(0)
-  pf                  Float        @default(0)
-  esi                 Float        @default(0)
-  professionalTax     Float        @default(0)
-  tds                 Float        @default(0)
-  isActive            Boolean      @default(true)
-  effectiveFrom       DateTime     @default(now())
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
-  deletedAt           DateTime?
-  allowedLateMarks    Int          @default(2)
-  lateMarkPenalty     Float        @default(0)
-  overtimeRatePerHour Float        @default(0)
-  organizationId      Int
-  templateId          Int?
-  annualCtc           Float        @default(0)
-  effectiveTo         DateTime?
-  status              String       @default("ACTIVE")
-  version             Int          @default(1)
-  manualPf            Float?
-  manualEsi           Float?
+  id                    Int                        @id @default(autoincrement())
+  employeeId            Int
+  basic                 Float                      @default(0)
+  hra                   Float                      @default(0)
+  allowances            Float                      @default(0)
+  deductions            Float                      @default(0)
+  pf                    Float                      @default(0)
+  esi                   Float                      @default(0)
+  professionalTax       Float                      @default(0)
+  tds                   Float                      @default(0)
+  isActive              Boolean                    @default(true)
+  effectiveFrom         DateTime                   @default(now())
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+  deletedAt             DateTime?
+  allowedLateMarks      Int                        @default(2)
+  lateMarkPenalty       Float                      @default(0)
+  overtimeRatePerHour   Float                      @default(0)
+  organizationId        Int
+  templateId            Int?
+  annualCtc             Float                      @default(0)
+  effectiveTo           DateTime?
+  status                String                     @default("ACTIVE")
+  version               Int                        @default(1)
+  manualPf              Float?
+  manualEsi             Float?
   manualProfessionalTax Float?
-  manualTds           Float?
+  manualTds             Float?
   manualOtherDeductions Float?
-  employee            Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  template            SalaryTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  components          SalaryStructureComponent[]
+  employee              Employee                   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  organization          Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template              SalaryTemplate?            @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  components            SalaryStructureComponent[]
 
   @@index([employeeId, isActive])
   @@index([organizationId])
@@ -2086,16 +2118,16 @@ model SalaryStructure {
 }
 
 model SalaryTemplate {
-  id             Int          @id @default(autoincrement())
+  id             Int                       @id @default(autoincrement())
   organizationId Int
   name           String
   description    String?
-  annualCtc      Float        @default(0)
-  isActive       Boolean      @default(true)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  annualCtc      Float                     @default(0)
+  isActive       Boolean                   @default(true)
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
   deletedAt      DateTime?
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   components     SalaryTemplateComponent[]
   structures     SalaryStructure[]
 
@@ -2104,54 +2136,54 @@ model SalaryTemplate {
 }
 
 model SalaryTemplateComponent {
-  id               Int          @id @default(autoincrement())
+  id               Int            @id @default(autoincrement())
   templateId       Int
   organizationId   Int
   code             String
   name             String
   payslipName      String
   category         String
-  calculationType  String       @default("FIXED")
-  calculationValue Float        @default(0)
-  monthlyAmount    Float        @default(0)
-  annualAmount     Float        @default(0)
-  taxable          Boolean      @default(true)
-  prorated         Boolean      @default(true)
-  includedInCtc    Boolean      @default(true)
-  showInPayslip    Boolean      @default(true)
-  isManualOverride Boolean      @default(false)
-  displayOrder     Int          @default(0)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  calculationType  String         @default("FIXED")
+  calculationValue Float          @default(0)
+  monthlyAmount    Float          @default(0)
+  annualAmount     Float          @default(0)
+  taxable          Boolean        @default(true)
+  prorated         Boolean        @default(true)
+  includedInCtc    Boolean        @default(true)
+  showInPayslip    Boolean        @default(true)
+  isManualOverride Boolean        @default(false)
+  displayOrder     Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
   template         SalaryTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([templateId, code])
   @@index([organizationId])
 }
 
 model SalaryStructureComponent {
-  id               Int          @id @default(autoincrement())
+  id                Int             @id @default(autoincrement())
   salaryStructureId Int
-  organizationId   Int
-  code             String
-  name             String
-  payslipName      String
-  category         String
-  calculationType  String       @default("FIXED")
-  calculationValue Float        @default(0)
-  monthlyAmount    Float        @default(0)
-  annualAmount     Float        @default(0)
-  taxable          Boolean      @default(true)
-  prorated         Boolean      @default(true)
-  includedInCtc    Boolean      @default(true)
-  showInPayslip    Boolean      @default(true)
-  isManualOverride Boolean      @default(false)
-  displayOrder     Int          @default(0)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
-  salaryStructure  SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId    Int
+  code              String
+  name              String
+  payslipName       String
+  category          String
+  calculationType   String          @default("FIXED")
+  calculationValue  Float           @default(0)
+  monthlyAmount     Float           @default(0)
+  annualAmount      Float           @default(0)
+  taxable           Boolean         @default(true)
+  prorated          Boolean         @default(true)
+  includedInCtc     Boolean         @default(true)
+  showInPayslip     Boolean         @default(true)
+  isManualOverride  Boolean         @default(false)
+  displayOrder      Int             @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  salaryStructure   SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
+  organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([salaryStructureId, code])
   @@index([organizationId])
@@ -2659,6 +2691,15 @@ enum Role {
   COMPLIANCE_MANAGER
   MANAGER
   CLIENT
+}
+
+enum ResignationStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  OFFBOARDING_SCHEDULED
+  COMPLETED
 }
 
 enum ClientProfileStatus {

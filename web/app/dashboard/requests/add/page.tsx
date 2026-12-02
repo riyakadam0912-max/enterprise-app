@@ -6,9 +6,10 @@ import { createLeaveRequest, LeaveDuration, LeaveType } from '../../../../src/ap
 import { getEmployees } from '../../../../src/api/employeesApi';
 import { getErrorMessage, reportError, retryAsync } from '@/lib/error-handling';
 import { useAuthSession } from '@/stores/auth-store';
+import { createResignation } from '../../../../src/api/resignationsApi';
 
 interface Employee { id: number; name: string }
-type RequestType = 'LEAVE' | 'WORK_FROM_HOME';
+type RequestType = 'LEAVE' | 'WORK_FROM_HOME' | 'RESIGNATION';
 
 const LEAVE_TYPES: LeaveType[] = ['PAID', 'CASUAL', 'SICK', 'UNPAID', 'MATERNITY', 'PATERNITY', 'MEDICAL', 'OTHER', 'COMP_OFF'];
 const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
@@ -31,6 +32,7 @@ const EMPTY: {
   duration: LeaveDuration;
   leaveType: LeaveType | '';
   reason: string;
+  remarks: string;
 } = {
   employeeId: '',
   requestType: 'LEAVE',
@@ -39,6 +41,7 @@ const EMPTY: {
   duration: 'FULL_DAY',
   leaveType: '',
   reason: '',
+  remarks: '',
 };
 
 export default function AddLeaveRequestPage() {
@@ -47,6 +50,7 @@ export default function AddLeaveRequestPage() {
   const isEmployeeRole = session.role === 'EMPLOYEE';
   const isManagerRole = session.role === 'MANAGER';
   const isSelfServiceRole = isEmployeeRole || isManagerRole;
+  const canSubmitResignation = session.role !== 'ADMIN' && session.role !== 'SUPER_ADMIN';
   const [form, setForm]         = useState(EMPTY);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +85,9 @@ export default function AddLeaveRequestPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const resolvedEmployeeId = isSelfServiceRole
+      const resolvedEmployeeId = isResignation
+        ? session.employeeId ?? undefined
+        : isSelfServiceRole
         ? session.employeeId ?? undefined
         : form.employeeId ? parseInt(form.employeeId) : undefined;
 
@@ -90,7 +96,18 @@ export default function AddLeaveRequestPage() {
         return;
       }
 
-      await createLeaveRequest({
+      if (form.requestType === 'RESIGNATION') {
+        if (!session.employeeId) {
+          setError('Your employee profile is not linked to this account.');
+          return;
+        }
+        await createResignation({
+          resignationDate: form.startDate,
+          proposedLastWorkingDate: form.endDate,
+          reason: form.reason,
+          remarks: form.remarks || undefined,
+        });
+      } else await createLeaveRequest({
         requestType: form.requestType,
         startDate:  form.startDate,
         endDate:    form.endDate,
@@ -118,7 +135,8 @@ export default function AddLeaveRequestPage() {
     employeeId: isSelfServiceRole && session.employeeId ? String(session.employeeId) : '',
   });
 
-  const employeeDisplayName = isSelfServiceRole ? (session.user?.name || 'Current Employee') : '';
+  const isResignation = form.requestType === 'RESIGNATION';
+  const employeeDisplayName = isSelfServiceRole || isResignation ? (session.user?.name || 'Current Employee') : '';
 
   const inputCls =
     'w-full border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-orange-400 bg-white';
@@ -134,7 +152,7 @@ export default function AddLeaveRequestPage() {
         >
           ‹
         </button>
-        <h1 className="text-base font-semibold text-gray-800">Leave Requests</h1>
+        <h1 className="text-base font-semibold text-gray-800">Add Request</h1>
       </div>
 
       <form
@@ -142,7 +160,7 @@ export default function AddLeaveRequestPage() {
         className="bg-white border border-gray-200 rounded-lg max-w-2xl"
       >
         <div className="px-5 py-3 border-b border-gray-200 bg-gray-50 rounded-t-lg">
-          <span className="text-sm font-semibold text-gray-700">Leave Request Information</span>
+          <span className="text-sm font-semibold text-gray-700">{isResignation ? 'Resignation Information' : 'Leave Request Information'}</span>
         </div>
 
         <div className="px-6 py-5 space-y-4">
@@ -153,7 +171,7 @@ export default function AddLeaveRequestPage() {
           )}
 
           {/* Employee */}
-          {isSelfServiceRole ? (
+          {isSelfServiceRole || isResignation ? (
             <div className={rowCls}>
               <label className={labelCls}>
                 Employee <span className="text-red-500">*</span>
@@ -193,12 +211,13 @@ export default function AddLeaveRequestPage() {
             >
               <option value="LEAVE">Leave</option>
               <option value="WORK_FROM_HOME">Work from home</option>
+              {canSubmitResignation && <option value="RESIGNATION">Resignation</option>}
             </select>
           </div>
 
           <div className={rowCls}>
             <label className={labelCls}>
-              Start Date <span className="text-red-500">*</span>
+              {isResignation ? 'Resignation Date' : 'Start Date'} <span className="text-red-500">*</span>
             </label>
             <input
               required
@@ -213,7 +232,7 @@ export default function AddLeaveRequestPage() {
           {/* End Date */}
           <div className={rowCls}>
             <label className={labelCls}>
-              End Date <span className="text-red-500">*</span>
+              {isResignation ? 'Proposed Last Working Date' : 'End Date'} <span className="text-red-500">*</span>
             </label>
             <input
               required
@@ -256,18 +275,24 @@ export default function AddLeaveRequestPage() {
                 <option key={t} value={t}>{LEAVE_TYPE_LABELS[t]}</option>
               ))}
             </select>
-          </div> : <p className="text-sm text-slate-600">Approved WFH is credited as a full day for the first two scheduled dates each calendar month and a half day for additional dates.</p>}
+          </div> : form.requestType === 'WORK_FROM_HOME' ? <p className="text-sm text-slate-600">Approved WFH is credited as a full day for the first two scheduled dates each calendar month and a half day for additional dates.</p> : <p className="text-sm text-slate-600">Submitting this form does not remove your access. HR will review it and confirm your last working date before offboarding.</p>}
 
           {/* Reason */}
           <div className={rowCls}>
-            <label className={labelCls}>Reason</label>
+            <label className={labelCls}>Reason {isResignation && <span className="text-red-500">*</span>}</label>
             <textarea
+              required={isResignation}
               value={form.reason}
               onChange={(e) => set('reason', e.target.value)}
               rows={4}
               className={`${inputCls} resize-none`}
             />
           </div>
+
+          {isResignation && <div className={rowCls}>
+            <label className={labelCls}>Remarks</label>
+            <textarea value={form.remarks} onChange={(e) => set('remarks', e.target.value)} rows={3} className={`${inputCls} resize-none`} />
+          </div>}
         </div>
 
         <div className="px-6 py-4 border-t border-gray-200 flex gap-3">

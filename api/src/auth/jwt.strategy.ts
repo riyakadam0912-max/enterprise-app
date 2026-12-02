@@ -40,6 +40,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
+    const userId = payload.sub ?? payload.userId;
+    if (!userId) throw new UnauthorizedException('Invalid authentication token');
+    const activeUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isActive: true, deletedAt: true },
+    });
+    if (!activeUser?.isActive || activeUser.deletedAt) {
+      throw new UnauthorizedException('This account is no longer active');
+    }
+
     if (payload.sid) {
       const session = await this.prisma.authSession.findUnique({
         where: { id: payload.sid },
