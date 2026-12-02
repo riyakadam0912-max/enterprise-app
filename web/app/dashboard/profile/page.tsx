@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { FileCheck2, Upload } from 'lucide-react';
 import { apiClient } from '@/api/apiClient';
 import { getProfileAvatarInfo, getProfileAvatarUrl } from '@/api/filesApi';
 import { ProfileAvatarUploader } from '@/components/profile/ProfileAvatarUploader';
@@ -301,6 +303,29 @@ export default function ProfilePage() {
               </div>
             </div>
           )}
+        </section>
+
+        <section className="rounded-xl border border-orange-200 bg-gradient-to-r from-orange-50 to-white p-5 shadow-sm">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-orange-100 p-2.5 text-orange-600">
+                <FileCheck2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">Employee Documents</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Upload and manage your Aadhaar card, PAN card, bank passbook, previous offer letter, and certificates.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/dashboard/requests/documents"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+            >
+              <Upload className="mr-2 h-4 w-4" />
+              {['HR', 'ADMIN', 'SUPER_ADMIN'].includes(session.role) ? 'Review Documents' : 'Upload Documents'}
+            </Link>
+          </div>
         </section>
 
         <div className="grid gap-6 xl:grid-cols-2">
