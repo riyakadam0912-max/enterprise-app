@@ -89,6 +89,7 @@ const navConfig: NavItem[] = [
     children: [
       { label: '+ Leave Requests', href: '/dashboard/requests/add',         icon: <PlusCircleIcon /> },
       { label: 'All Requests',     href: '/dashboard/requests',             icon: <ReportIcon /> },
+      { label: 'Employee Documents', href: '/dashboard/requests/documents', icon: <FileTextIcon /> },
       { label: 'Leave Types',      href: '/dashboard/requests/leave-types', icon: <KanbanIcon /> },
     ],
   },
@@ -350,8 +351,8 @@ export default function Sidebar({ currentPath }: SidebarProps) {
       if (hasModulePermissionCatalog(session.permissions)) {
         const permittedItems = navConfig.filter((item) => {
           if (item.label === 'Dashboard' || item.label === 'My Business Units') return true;
-          const module = getModuleByLabel(item.label);
-          return !module || canAccessModule(module.id, role, session.permissions);
+          const navigationModule = getModuleByLabel(item.label);
+          return !navigationModule || canAccessModule(navigationModule.id, role, session.permissions);
         });
         const scopedItems = role === 'EMPLOYEE' || role === 'MANAGER'
           ? permittedItems.map(filterEventManagementChildren)
