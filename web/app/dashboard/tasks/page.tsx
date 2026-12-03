@@ -901,6 +901,7 @@ function AllTasksPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  const openedTaskParameter = useRef<string | null>(null);
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [viewMode, setViewMode] = useState<TaskViewMode>('list');
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
@@ -1033,6 +1034,21 @@ function AllTasksPage() {
       setActiveTab('overview');
     }
   }, [filteredTasks, selectedTaskId]);
+
+  useEffect(() => {
+    const value = searchParams.get('task');
+    if (!value || loading || openedTaskParameter.current === value) return;
+    openedTaskParameter.current = value;
+    const id = Number(value);
+    if (Number.isSafeInteger(id) && id > 0 && tasks.some((task) => task.id === id)) {
+      setFilter('all');
+      setSearch('');
+      setSelectedTaskId(id);
+      setActiveTab('overview');
+    } else {
+      setError('This task is unavailable or you do not have access to it.');
+    }
+  }, [loading, searchParams, tasks]);
 
   const selectedTask = useMemo(
     () => tasks.find((task) => task.id === selectedTaskId) ?? null,

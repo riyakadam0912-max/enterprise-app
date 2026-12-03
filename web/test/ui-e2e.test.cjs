@@ -210,6 +210,31 @@ async function createPage({ sessionData, api } = {}) {
   return { context, page, diagnostics };
 }
 
+test('employee Today checks in without leaving the dashboard', async () => {
+  const session = { ...authPayload('EMPLOYEE'), employeeId: 42 };
+  let checkedIn = false;
+  let checkInCalls = 0;
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/me/business-units') return fulfillJson(route, { success: true, data: { units: [], canSelectAll: false, assignedUnitId: null, isBusinessUnitAdmin: false } });
+    if (endpoint === '/employees/42') return fulfillJson(route, { success: true, data: { id: 42, name: 'Test Employee' } });
+    if (endpoint === '/attendance/my') return fulfillJson(route, { success: true, data: { checkIn: checkedIn ? '2026-12-03T05:00:00Z' : null, checkOut: null, shiftDetails: { type: 'FIXED', startTime: '10:00', endTime: '19:00' }, capabilities: { canCheckIn: !checkedIn, canCheckOut: checkedIn } } });
+    if (endpoint === '/attendance/check-in') { checkedIn = true; checkInCalls++; return fulfillJson(route, { success: true, data: {} }); }
+    if (endpoint === '/attendance/summary') return fulfillJson(route, { success: true, data: {} });
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard`);
+    await page.getByRole('button', { name: 'Check In', exact: true }).click();
+    await page.getByRole('button', { name: 'Check Out', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/dashboard');
+    assert.equal(checkInCalls, 1);
+    await page.getByRole('heading', { name: 'My Tasks' }).waitFor();
+  } finally {
+    await context.close();
+  }
+});
+
 async function loginWithoutOrganization(page) {
   await gotoWithRetry(page, `${baseUrl}/login`);
   await page.getByLabel('Email address').fill('admin@example.test');

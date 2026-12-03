@@ -3,11 +3,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { DashboardStats, getDashboardStats } from '@/api/dashboardApi';
 import { checkIn, checkOut, getMyAttendanceSnapshot, getTodayAttendance, type MyAttendanceResponse, type TodayAttendanceResponse } from '@/api/attendanceApi';
 import { getEmployee, getEmployees, type Employee } from '@/api/employeesApi';
 import { getLeaveRequests, type LeaveRequest } from '@/api/leaveRequestsApi';
-import { getTasks, type Task } from '@/api/tasksApi';
+import { getTask, getTasks, submitTaskWork, updateTaskStatus, type Task } from '@/api/tasksApi';
 import { formatInrCurrency } from '@/utils/formatCurrency';
 import { formatHoursDuration } from '@/lib/time-format';
 import { useAnalyticsSummary } from '@/hooks/useAnalyticsSummary';
@@ -19,7 +20,7 @@ import CardSkeleton from './dashboard/CardSkeleton';
 import { RichTextContent } from './forms/RichTextEditor';
 import { TaskTimerSessionsCell } from './tasks/TaskTimerSessionsCell';
 import CalendarPage from './CalendarPage';
-import ShootAttendanceButton, { shootAttendanceLabel } from './attendance/ShootAttendanceButton';
+import ShootAttendanceButton from './attendance/ShootAttendanceButton';
 
 const DashboardCharts = dynamic(() => import('./dashboard/DashboardCharts'), {
   ssr: false,
@@ -88,6 +89,17 @@ function sortByPriority(tasks: Task[]) {
     const rightDate = right.dueDate ? new Date(right.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
     return leftDate - rightDate;
   });
+}
+
+function sortTodayTasks(tasks: Task[]) {
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  const rank = (task: Task) => {
+    if (normalizeTaskStatus(task.status) === 'IN_PROGRESS') return 0;
+    if (task.dueDate && new Date(task.dueDate).getTime() <= endOfToday.getTime()) return 1;
+    return 2;
+  };
+  return sortByPriority(tasks).sort((a, b) => rank(a) - rank(b));
 }
 
 function PriorityBadge({ priority }: { priority?: string | null }) {
@@ -371,7 +383,7 @@ function ManagerDashboard({ session }: { session: Session }) {
 
   const reviewQueue = useMemo(() => sortByDueDate(tasks).filter((task) => normalizeTaskStatus(task.status) === 'SUBMITTED').slice(0, 6), [tasks]);
   const activeTasks = useMemo(() => tasks.filter(isTaskActive).length, [tasks]);
-  const managerTasks = useMemo(() => sortByPriority(tasks.filter((task) => (
+  const managerTasks = useMemo(() => sortTodayTasks(tasks.filter((task) => (
     isTaskActive(task)
     && normalizeTaskStatus(task.status) !== 'SUBMITTED'
     && (task.assignedToId === session.employeeId
@@ -402,8 +414,8 @@ function ManagerDashboard({ session }: { session: Session }) {
       else await checkOut({});
       await loadDashboard();
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'Unable to update attendance right now.');
       await loadDashboard();
+      setError(actionError instanceof Error ? actionError.message : 'Unable to update attendance right now.');
     } finally {
       setActionBusy(null);
     }
@@ -417,6 +429,8 @@ function ManagerDashboard({ session }: { session: Session }) {
     <div className="min-h-full bg-slate-50 p-4 sm:p-6">
       <DashboardHeader eyebrow="Team workspace" title="Manager overview" description="Keep reviews, attendance exceptions, and approvals moving." />
       {error ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><span>{error}</span><button type="button" onClick={() => void loadDashboard()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm hover:bg-amber-100">Retry</button></div> : null}
+
+      {canCheckIn ? <section aria-label="Today's attendance" className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div><h2 className="text-lg font-semibold text-slate-950">Today&apos;s attendance</h2><p className="mt-1 text-sm text-slate-600">Not checked in yet</p></div><button type="button" onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in…' : 'Check In'}</button></section> : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Active Team" value={String(activeEmployees)} hint={`${employees.length} employee records`} />
@@ -471,7 +485,7 @@ function ManagerDashboard({ session }: { session: Session }) {
               <div key={task.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">{taskTitle(task)}</p>
+                    <Link href={`/dashboard/tasks?task=${task.id}`} className="text-sm font-semibold text-slate-900 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2">{taskTitle(task)}</Link>
                     <p className="mt-1 text-sm text-slate-500">{taskOwner(task)} · Due {formatDate(task.dueDate)}</p>
                   </div>
                   <StatusBadge status={task.status} />
@@ -504,7 +518,6 @@ function ManagerDashboard({ session }: { session: Session }) {
                 onError={setError}
               />
               <div className="grid gap-3 sm:grid-cols-2">
-                {canCheckIn ? <button type="button" onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in...' : 'Check In'}</button> : null}
                 {canCheckOut ? <button type="button" onClick={() => void handleAttendanceAction('check-out')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50">{actionBusy === 'check-out' ? 'Checking out...' : 'Check Out'}</button> : null}
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
@@ -579,6 +592,7 @@ function ManagerDashboard({ session }: { session: Session }) {
 }
 
 function EmployeeDashboard({ session }: { session: Session }) {
+  const router = useRouter();
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [attendance, setAttendance] = useState<MyAttendanceResponse | null>(null);
@@ -586,6 +600,11 @@ function EmployeeDashboard({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<'check-in' | 'check-out' | null>(null);
   const monthKey = new Date().toISOString().slice(0, 7);
+  const [taskBusy, setTaskBusy] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [submittingTaskId, setSubmittingTaskId] = useState<number | null>(null);
+  const [submissionLink, setSubmissionLink] = useState('');
+  const [submissionNote, setSubmissionNote] = useState('');
   const attendanceSummary = useAttendanceSummary(monthKey, session.employeeId ?? undefined);
 
   const loadDashboard = useCallback(async () => {
@@ -626,8 +645,17 @@ function EmployeeDashboard({ session }: { session: Session }) {
     || task.assignedToUserId === session.userId
     || task.assignedToUser?.id === session.userId
   )), [session.employeeId, session.userId, tasks]);
-  const priorityTasks = useMemo(() => sortByPriority(myTasks.filter(isTaskActive)), [myTasks]);
-  const openTasks = priorityTasks.length;
+  const priorityTasks = useMemo(() => sortTodayTasks(myTasks.filter(isTaskActive)), [myTasks]);
+  const returnedTasks = useMemo(() => myTasks.filter((task) => normalizeTaskStatus(task.status) === 'REJECTED'), [myTasks]);
+  const lastActiveTask = useMemo(() => {
+    const candidates = myTasks.filter((task) => normalizeTaskStatus(task.status) === 'IN_PROGRESS')
+      .flatMap((task) => (task.timerSessions ?? []).filter((timer) => timer.userId === session.userId)
+        .map((timer) => ({ task, updatedAt: new Date(timer.updatedAt).getTime() })))
+      .filter((entry) => Number.isFinite(entry.updatedAt))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!candidates.length || (candidates[1] && candidates[0].updatedAt === candidates[1].updatedAt && candidates[0].task.id !== candidates[1].task.id)) return null;
+    return candidates[0].task;
+  }, [myTasks, session.userId]);
   const currentTimerTask = useMemo(() => priorityTasks.find((task) => task.timerSessions?.some((timerSession) => (
     timerSession.userId === session.userId
     && (timerSession.status === 'RUNNING' || timerSession.status === 'PAUSED')
@@ -637,7 +665,6 @@ function EmployeeDashboard({ session }: { session: Session }) {
       task.id === updatedTask.id ? { ...task, ...updatedTask } : task
     )));
   }, []);
-  const leaveBalance = employee?.leaveBalance ?? 0;
   const hasAssignedShift = Boolean(attendance?.shiftDetails) && attendance?.activeAttendance?.kind !== 'REVIEW_REQUIRED';
   const canCheckIn = attendance?.capabilities?.canCheckIn ?? (hasAssignedShift && !attendance?.activeSession && (attendance?.shiftDetails?.type === 'FLEXIBLE' || !attendance?.checkIn));
   const canCheckOut = attendance?.capabilities?.canCheckOut ?? Boolean(attendance?.checkIn && !attendance?.checkOut);
@@ -650,12 +677,73 @@ function EmployeeDashboard({ session }: { session: Session }) {
       else await checkOut({});
       await loadDashboard();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update attendance right now.');
       await loadDashboard();
+      setError(err instanceof Error ? err.message : 'Unable to update attendance right now.');
     } finally {
       setActionBusy(null);
     }
   }, [loadDashboard, session.employeeId]);
+
+  const startTask = async (task: Task) => {
+    if (taskBusy !== null) return;
+    setTaskBusy(task.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await updateTaskStatus(task.id, 'IN_PROGRESS');
+      handleTaskTimerUpdated(updated);
+      setNotice(`${taskTitle(task)} started.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start this task. Please try again.');
+    } finally {
+      setTaskBusy(null);
+    }
+  };
+
+  const checkInAndResume = async () => {
+    if (!lastActiveTask || actionBusy) return;
+    setActionBusy('check-in');
+    setError(null);
+    setNotice(null);
+    try {
+      await checkIn({});
+    } catch (err) {
+      await loadDashboard();
+      setError(err instanceof Error ? err.message : 'Unable to check in. Please try again.');
+      setActionBusy(null);
+      return;
+    }
+    try {
+      const task = await getTask(lastActiveTask.id);
+      const assigned = task.assignedToId === session.employeeId || task.assignedToUserId === session.userId || task.assignedToUser?.id === session.userId;
+      if (!assigned || normalizeTaskStatus(task.status) !== 'IN_PROGRESS') throw new Error('Task no longer available');
+      router.push(`/dashboard/tasks?task=${task.id}`);
+    } catch {
+      await loadDashboard();
+      setNotice('Check-in succeeded, but your previous task is no longer available. Choose a task from My Tasks.');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const sendForReview = async (task: Task) => {
+    if (taskBusy !== null) return;
+    setTaskBusy(task.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await submitTaskWork(task.id, { submissionLink: submissionLink.trim(), note: submissionNote.trim() });
+      handleTaskTimerUpdated(updated);
+      setSubmittingTaskId(null);
+      setSubmissionLink('');
+      setSubmissionNote('');
+      setNotice(`${taskTitle(task)} sent for review.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit this task. Your inputs have been kept.');
+    } finally {
+      setTaskBusy(null);
+    }
+  };
 
   if (loading && !employee && myTasks.length === 0) {
     return <div className="min-h-full bg-slate-50 p-4 sm:p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
@@ -671,21 +759,19 @@ function EmployeeDashboard({ session }: { session: Session }) {
 
   return (
     <div className="min-h-full bg-slate-50 p-4 sm:p-6">
-      <DashboardHeader eyebrow="Personal workspace" title={`Good morning, ${session.name}`} description="Your tasks, attendance, leave balance, and quick actions in one quiet view." />
+      <DashboardHeader eyebrow="Personal workspace" title={`Today, ${session.name}`} description="Your attendance and work for today." />
       {error ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><span>{error}</span><button type="button" onClick={() => void loadDashboard()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm hover:bg-amber-100">Retry</button></div> : null}
+      {notice ? <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div> : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Open Tasks" value={String(openTasks)} hint="Assigned to you" />
-        <StatCard
-          label="Attendance"
-          value={attendance?.isShootDay ? shootAttendanceLabel(attendance.shootDuration, Boolean(attendance.checkIn)) : attendance?.status ? attendance.status.replace(/_/g, ' ') : 'Not marked'}
-          hint={attendance?.checkIn ? `Check in at ${formatTime(attendance.checkIn)}` : attendance?.isShootDay ? 'Shoot attendance recorded' : 'No check-in yet'}
-        />
-        <StatCard label="Leave Balance" value={String(leaveBalance)} hint="Remaining paid leave days" />
-      </div>
+      <section aria-label="Today's attendance" className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div><h2 className="text-lg font-semibold text-slate-950">Today&apos;s attendance</h2><p className="mt-1 text-sm text-slate-600">{attendance?.checkIn ? `Checked in at ${formatTime(attendance.checkIn)}${attendance.checkOut ? ` · Checked out at ${formatTime(attendance.checkOut)}` : ''}` : attendance?.isShootDay ? 'Shoot attendance recorded' : 'Not checked in yet'}</p>{!hasAssignedShift ? <p className="mt-1 text-sm text-amber-800">An active shift is required before checking in. Contact your administrator if your shift is missing.</p> : null}</div>
+        {canCheckIn ? <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in…' : 'Check In'}</button>{lastActiveTask ? <button type="button" onClick={() => void checkInAndResume()} disabled={Boolean(actionBusy)} className="rounded-xl border border-emerald-700 bg-white px-5 py-3 font-semibold text-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">Check In &amp; Resume {taskTitle(lastActiveTask)}</button> : null}</div> : canCheckOut ? <button type="button" onClick={() => void handleAttendanceAction('check-out')} disabled={Boolean(actionBusy)} className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50">{actionBusy === 'check-out' ? 'Checking out…' : 'Check Out'}</button> : null}
+      </section>
+
+      {returnedTasks.length > 0 ? <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-5"><h2 className="font-semibold text-amber-950">Needs Attention</h2><p className="mt-1 text-sm text-amber-900">Tasks returned for changes:</p><ul className="mt-2 space-y-1">{returnedTasks.map((task) => <li key={task.id}><Link href={`/dashboard/tasks?task=${task.id}`} className="text-sm font-semibold text-amber-950 underline focus-visible:outline focus-visible:outline-2">{taskTitle(task)}</Link></li>)}</ul></section> : null}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <Panel title="My Tasks Today" description="Your open work queue, sorted by priority.">
+        <Panel title="My Tasks" description="In-progress and due work first." action={<Link href="/dashboard/tasks" className="text-sm font-semibold text-slate-700 underline focus-visible:outline focus-visible:outline-2">View All Tasks</Link>}>
           <div className="space-y-3">
             {currentTimerTask ? (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-sm">
@@ -702,15 +788,17 @@ function EmployeeDashboard({ session }: { session: Session }) {
               <div key={task.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900">{taskTitle(task)}</p>
+                    <Link href={`/dashboard/tasks?task=${task.id}`} className="text-sm font-semibold text-slate-900 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2">{taskTitle(task)}</Link>
+                    <p className="mt-1 text-sm text-slate-600">{task.projectRef?.projectName ?? task.project ?? 'Personal task'}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <PriorityBadge priority={task.priority} />
                       <span className="text-xs text-slate-500">Due {formatDate(task.dueDate)}</span>
                       <StatusBadge status={task.status} />
                     </div>
                   </div>
-                  <TaskTimerSessionsCell taskId={task.id} estimateHours={task.estimatedHours} actualHours={task.actualHours} sessions={task.timerSessions} legacyTimerTotalSeconds={task.legacyTimerTotalSeconds} currentUserId={session.userId} canControl showStopLabel onTaskUpdated={handleTaskTimerUpdated} />
+                  <div className="flex flex-wrap items-center gap-2">{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'PENDING' ? <button type="button" onClick={() => void startTask(task)} disabled={taskBusy !== null} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{taskBusy === task.id ? 'Starting…' : 'Start'}</button> : null}{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'IN_PROGRESS' ? <button type="button" onClick={() => setSubmittingTaskId(task.id)} disabled={taskBusy !== null || (submittingTaskId !== null && submittingTaskId !== task.id)} className="rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 disabled:opacity-50">Send for Review</button> : null}<TaskTimerSessionsCell taskId={task.id} estimateHours={task.estimatedHours} actualHours={task.actualHours} sessions={task.timerSessions} legacyTimerTotalSeconds={task.legacyTimerTotalSeconds} currentUserId={session.userId} canControl showStopLabel onTaskUpdated={handleTaskTimerUpdated} /></div>
                 </div>
+                {submittingTaskId === task.id ? <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void sendForReview(task); }}><label className="block text-sm font-medium text-slate-700">Submission link<input type="url" required value={submissionLink} onChange={(event) => setSubmissionLink(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:outline focus-visible:outline-2" /></label><label className="block text-sm font-medium text-slate-700">Note<textarea value={submissionNote} onChange={(event) => setSubmissionNote(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:outline focus-visible:outline-2" /></label><div className="flex gap-2"><button disabled={taskBusy !== null} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{taskBusy === task.id ? 'Sending…' : 'Submit for review'}</button><button type="button" disabled={taskBusy !== null} onClick={() => { setSubmittingTaskId(null); setSubmissionLink(''); setSubmissionNote(''); }} className="rounded-lg border border-slate-400 px-3 py-2 text-sm font-semibold">Cancel</button></div></form> : null}
                 {task.description ? <RichTextContent value={task.description} className="mt-3 line-clamp-2 text-sm text-slate-600" /> : null}
               </div>
             ))}
@@ -718,7 +806,7 @@ function EmployeeDashboard({ session }: { session: Session }) {
         </Panel>
 
         <div className="space-y-6">
-          <Panel title="Attendance Toggle" description="Use this card to check in or check out quickly.">
+          <Panel title="Attendance details" description="Your attendance and shift information.">
             <div className="space-y-4">
               {!hasAssignedShift ? <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Assign an active flexible or fixed shift before checking in.</div> : null}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -738,17 +826,13 @@ function EmployeeDashboard({ session }: { session: Session }) {
                 onSaved={loadDashboard}
                 onError={setError}
               />
-              <div className="grid gap-3 sm:grid-cols-2">
-                {canCheckIn ? <button onClick={() => void handleAttendanceAction('check-in')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50">{actionBusy === 'check-in' ? 'Checking in...' : 'Check In'}</button> : null}
-                {canCheckOut ? <button onClick={() => void handleAttendanceAction('check-out')} disabled={Boolean(actionBusy)} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50">{actionBusy === 'check-out' ? 'Checking out...' : 'Check Out'}</button> : null}
-              </div>
               <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
                 Shift: {attendance?.shiftDetails ? `${attendance.shiftDetails.startTime ?? '--'} - ${attendance.shiftDetails.endTime ?? '--'} (${attendance.shiftDetails.type})` : 'Unassigned'}
               </div>
             </div>
           </Panel>
 
-          <div className="mt-4"><CalendarPage compact /></div>
+          <div className="mt-4"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-lg font-semibold text-slate-950">Today&apos;s Calendar</h2><Link href="/dashboard/calendar" className="text-sm font-semibold text-slate-700 underline focus-visible:outline focus-visible:outline-2">Full calendar</Link></div><CalendarPage compact /></div>
 
           <Panel title="Quick Actions" description="Jump straight into the employee pages you need most.">
             <div className="grid gap-3 sm:grid-cols-2">
