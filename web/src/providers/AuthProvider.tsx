@@ -93,6 +93,28 @@ export function AuthProvider({
   const authenticated =
     session.user !== null;
 
+  useEffect(() => {
+    if (!authenticated) return;
+    const refreshPermissions = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const userId = getAuthSessionSnapshot().user?.id;
+      try {
+        const current = await getCurrentUser();
+        if (userId != null && getAuthSessionSnapshot().user?.id === userId && current.user.id === userId) {
+          setAuthSession({ ...getAuthSessionSnapshot(), role: current.role, roles: current.roles, permissions: current.permissions, isSuperAdmin: current.isSuperAdmin, isPlatformAdmin: current.isPlatformAdmin });
+        }
+      } catch {
+        // Keep the current session if the network is temporarily unavailable.
+      }
+    };
+    window.addEventListener('focus', refreshPermissions);
+    document.addEventListener('visibilitychange', refreshPermissions);
+    return () => {
+      window.removeEventListener('focus', refreshPermissions);
+      document.removeEventListener('visibilitychange', refreshPermissions);
+    };
+  }, [authenticated]);
+
 
 
   useEffect(() => {

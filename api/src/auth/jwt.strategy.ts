@@ -44,7 +44,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!userId) throw new UnauthorizedException('Invalid authentication token');
     const activeUser = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { isActive: true, deletedAt: true },
+      select: {
+        isActive: true,
+        deletedAt: true,
+        role: true,
+        userRoles: {
+          include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
+        },
+      },
     });
     if (!activeUser?.isActive || activeUser.deletedAt) {
       throw new UnauthorizedException('This account is no longer active');
@@ -72,17 +79,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       userId: payload.userId ?? payload.sub ?? 0,
       email: payload.email ?? '',
       name: payload.name ?? '',
-      role: payload.role ?? Role.EMPLOYEE,
-      roles: payload.roles ?? [],
-      permissions: payload.permissions ?? [],
+      role: activeUser.role,
+      roles: activeUser.userRoles.map(({ role }) => role.name),
+      permissions: [...new Set(activeUser.userRoles.flatMap(({ role }) =>
+        role.rolePermissions.map(({ permission }) => permission.key),
+      ))],
       employeeId: payload.employeeId ?? null,
       organizationId: payload.organizationId ?? null,
       homeOrganizationId: payload.organizationId ?? null,
       organizationSlug: payload.organizationSlug ?? null,
       organizationName: payload.organizationName ?? null,
       organizationLogo: payload.organizationLogo ?? null,
-      isPlatformAdmin: payload.isPlatformAdmin ?? false,
-      isSuperAdmin: payload.isSuperAdmin ?? false,
+      isPlatformAdmin: activeUser.role === Role.SUPER_ADMIN,
+      isSuperAdmin: activeUser.role === Role.SUPER_ADMIN,
       primaryBusinessUnitId: payload.primaryBusinessUnitId ?? null,
       employeeBusinessUnitId: payload.employeeBusinessUnitId ?? null,
       tokenType: payload.tokenType ?? 'access',

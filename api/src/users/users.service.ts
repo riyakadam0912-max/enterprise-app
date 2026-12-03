@@ -380,7 +380,20 @@ export class UsersService {
     const data: Record<string, unknown> = {};
     if (updateUserDto.name !== undefined) data.name = updateUserDto.name;
     if (updateUserDto.email !== undefined) data.email = updateUserDto.email;
-    if (updateUserDto.role !== undefined) data.role = updateUserDto.role;
+    if (updateUserDto.role !== undefined) {
+      data.role = updateUserDto.role;
+      if (updateUserDto.role !== existing.role) {
+        const role = await this.prisma.appRole.upsert({
+          where: { name: updateUserDto.role },
+          update: {},
+          create: { name: updateUserDto.role, description: `Role for ${updateUserDto.role}` },
+        });
+        data.userRoles = {
+          deleteMany: { role: { name: { in: [existing.role, updateUserDto.role] } } },
+          create: { roleId: role.id },
+        };
+      }
+    }
     if (updateUserDto.employeeId !== undefined)
       data.employeeId = updateUserDto.employeeId;
     if (updateUserDto.managerId !== undefined)
@@ -514,9 +527,23 @@ export class UsersService {
       );
     }
 
+    const assignedRole = role !== existing.role
+      ? await this.prisma.appRole.upsert({
+          where: { name: role },
+          update: {},
+          create: { name: role, description: `Role for ${role}` },
+        })
+      : null;
+
     return this.prisma.user.update({
       where: { id, organizationId: existing.organizationId },
-      data: { role },
+      data: {
+        role,
+        ...(assignedRole ? { userRoles: {
+          deleteMany: { role: { name: { in: [existing.role, role] } } },
+          create: { roleId: assignedRole.id },
+        } } : {}),
+      },
       select: {
         id: true,
         name: true,

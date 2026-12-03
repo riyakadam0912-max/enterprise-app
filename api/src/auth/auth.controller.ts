@@ -379,7 +379,7 @@ export class AuthController {
         designation: (req.user as any).designation ?? null,
       },
       role: req.user.role ?? Role.EMPLOYEE,
-      roles: req.user.roles ?? [],
+      roles: currentRoleAssignments.map((assignment) => assignment.role.name),
       permissions: currentPermissions,
       employeeId: resolvedEmployeeId,
       organizationId: activeOrgId,
