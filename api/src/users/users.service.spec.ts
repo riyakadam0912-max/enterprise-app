@@ -403,6 +403,7 @@ describe('UsersService', () => {
       userDelegate.findFirst.mockResolvedValueOnce(null);
       userDelegate.update.mockResolvedValue(updatedUser);
       getPrismaDelegate(mockPrisma, 'appRole').upsert.mockResolvedValue({ id: 5, name: 'MANAGER' });
+      getPrismaDelegate(mockPrisma, 'appRole').findUnique.mockResolvedValue({ id: 4 });
 
       const result = await service.update(
         1,
@@ -422,7 +423,7 @@ describe('UsersService', () => {
             email: 'updated@example.com',
             role: Role.MANAGER,
             userRoles: {
-              deleteMany: { role: { name: { in: [Role.EMPLOYEE, Role.MANAGER] } } },
+              deleteMany: { roleId: { in: [5, 4] } },
               create: { roleId: 5 },
             },
           }),
