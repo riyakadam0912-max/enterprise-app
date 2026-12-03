@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EmployeeDocumentStatus, EmployeeDocumentType, Role } from '@prisma/client';
 import type { AuthUser } from '../common/types/auth';
+import { EmployeesService } from '../employees/employees.service';
 import { FileManagementService } from '../file-management/file-management.service';
 import type { FileUserContext } from '../file-management/file-management.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,7 +11,11 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 @Injectable()
 export class EmployeeDocumentsService {
-  constructor(private readonly prisma: PrismaService, private readonly files: FileManagementService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FileManagementService,
+    private readonly employeesService: EmployeesService,
+  ) {}
 
   async upload(file: Express.Multer.File, rawType: string, requestedEmployeeId: number | undefined, user: AuthUser) {
     if (!file) throw new BadRequestException('Select an image to upload');
@@ -49,9 +54,13 @@ export class EmployeeDocumentsService {
   }
 
   async findAll(requestedEmployeeId: number | undefined, user: AuthUser) {
-    const employeeId = await this.resolveReadableEmployee(requestedEmployeeId, user);
+    const employee = await this.resolveReadableEmployee(requestedEmployeeId, user);
     const rows = await this.prisma.employeeDocument.findMany({
-      where: { organizationId: this.organizationId(user), employeeId, isCurrent: true },
+      where: {
+        organizationId: employee.organizationId,
+        employeeId: employee.id,
+        isCurrent: true,
+      },
       include: this.include(), orderBy: [{ documentType: 'asc' }, { submittedAt: 'desc' }],
     });
     return rows.map((row) => this.toResponse(row));
@@ -96,33 +105,57 @@ export class EmployeeDocumentsService {
     return requestedEmployeeId;
   }
 
-  private async resolveReadableEmployee(requestedEmployeeId: number | undefined, user: AuthUser) {
+  private async resolveReadableEmployee(
+    requestedEmployeeId: number | undefined,
+    user: AuthUser,
+  ): Promise<{ id: number; organizationId: number }> {
     if ([Role.HR, Role.ADMIN, Role.SUPER_ADMIN].some((role) => role === user.role)) {
       if (!requestedEmployeeId) throw new BadRequestException('Select an employee');
-      await this.assertEmployee(requestedEmployeeId, user);
-      return requestedEmployeeId;
+      const employee = await this.employeesService.findOne(requestedEmployeeId, user);
+      return { id: employee.id, organizationId: employee.organizationId };
     }
-    if (user.role === Role.MANAGER && requestedEmployeeId && requestedEmployeeId !== user.employeeId) {
-      await this.assertDirectReport(requestedEmployeeId, user);
-      return requestedEmployeeId;
+    if (user.role === Role.MANAGER) {
+      if (!user.employeeId) {
+        throw new BadRequestException('Your account is not linked to an employee profile');
+      }
+      if (requestedEmployeeId && requestedEmployeeId !== user.employeeId) {
+        return this.assertDirectReport(requestedEmployeeId, user);
+      }
+      return this.findEmployeeRecord(user.employeeId, user);
     }
     if (!user.employeeId) throw new BadRequestException('Your account is not linked to an employee profile');
-    return user.employeeId;
+    const employee = await this.employeesService.findOne(user.employeeId, user);
+    return { id: employee.id, organizationId: employee.organizationId };
   }
 
-  private async assertEmployee(employeeId: number, user: AuthUser) {
-    const employee = await this.prisma.employee.findFirst({ where: { id: employeeId, organizationId: this.organizationId(user), deletedAt: null }, select: { id: true } });
+  private async findEmployeeRecord(
+    employeeId: number,
+    user: AuthUser,
+  ): Promise<{ id: number; organizationId: number }> {
+    const employee = await this.prisma.employee.findFirst({
+      where: {
+        id: employeeId,
+        organizationId: this.organizationId(user),
+        deletedAt: null,
+      },
+      select: { id: true, organizationId: true },
+    });
     if (!employee) throw new NotFoundException('Employee not found');
+    return employee;
   }
 
-  private async assertDirectReport(employeeId: number, user: AuthUser) {
+  private async assertDirectReport(
+    employeeId: number,
+    user: AuthUser,
+  ): Promise<{ id: number; organizationId: number }> {
     const employee = await this.prisma.employee.findFirst({
       where: {
         id: employeeId, organizationId: this.organizationId(user), deletedAt: null,
         user: { is: { OR: [{ managerId: user.id }, { reportingManagers: { some: { managerId: user.id } } }] } },
-      }, select: { id: true },
+      }, select: { id: true, organizationId: true },
     });
     if (!employee) throw new ForbiddenException('You can access documents only for your direct reports');
+    return employee;
   }
 
   private organizationId(user: AuthUser) {

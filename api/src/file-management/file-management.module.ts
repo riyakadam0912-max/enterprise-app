@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { EmployeesModule } from '../employees/employees.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { FILE_STORAGE_PROVIDER } from './file-management.constants';
 import { FileManagementController } from './file-management.controller';
@@ -11,7 +12,7 @@ import { LocalStorageProvider } from './storage/local-storage.provider';
 import { S3StorageProvider } from './storage/s3-storage.provider';
 
 @Module({
-  imports: [ConfigModule, PrismaModule, AuditLogsModule],
+  imports: [ConfigModule, PrismaModule, AuditLogsModule, EmployeesModule],
   controllers: [FileManagementController],
   providers: [
     FileManagementService,

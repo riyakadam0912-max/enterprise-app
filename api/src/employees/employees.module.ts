@@ -8,5 +8,6 @@ import { BusinessUnitsModule } from '../business-units/business-units.module';
   imports: [PrismaModule, BusinessUnitsModule],
   controllers: [EmployeesController],
   providers: [EmployeesService],
+  exports: [EmployeesService],
 })
 export class EmployeesModule {}
