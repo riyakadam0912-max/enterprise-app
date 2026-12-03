@@ -12,6 +12,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 function createPrismaMock() {
   const prisma: any = {
     employee: {
+      count: jest.fn().mockResolvedValue(0),
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(),
@@ -532,62 +533,41 @@ describe('AttendanceService', () => {
 
   it('returns paginated recent attendance history for the linked employee', async () => {
     jest.setSystemTime(new Date('2026-10-19T12:00:00.000Z'));
-    prisma.employee.findFirst.mockResolvedValueOnce({ id: 7 });
-    prisma.organization.findUnique.mockResolvedValueOnce({ timezone: 'UTC' });
-    prisma.attendance.findMany.mockResolvedValueOnce([
+    prisma.employee.findFirst.mockResolvedValue({ id: 7 });
+    prisma.employee.findUnique.mockResolvedValue(null);
+    prisma.organization.findUnique.mockResolvedValue({ timezone: 'UTC' });
+    const historyRows = [
+      {
+        id: 41,
+        employeeId: 7,
+        date: new Date('2026-10-17T00:00:00.000Z'),
+      },
       {
         id: 42,
         employeeId: 7,
-        employee: {
-          id: 7,
-          name: 'Ava',
-          department: 'Ops',
-          designation: 'Coordinator',
-        },
         date: new Date('2026-10-18T00:00:00.000Z'),
-        checkIn: new Date('2026-10-18T09:00:00.000Z'),
-        checkOut: new Date('2026-10-18T17:00:00.000Z'),
-        checkoutSource: 'USER',
-        workingHours: 7.5,
         taskHours: 1,
-        lateMinutes: 0,
-        overtimeHours: 0,
-        shortfallHours: 0,
-        requiredHours: 8,
-        status: AttendanceStatus.PRESENT,
-        isShootDay: false,
-        shift: {
-          id: 3,
-          name: 'Day',
-          type: 'FIXED',
-          startTime: '09:00',
-          endTime: '17:00',
-          requiredHours: 8,
-          minPresentHours: 5,
-          gracePeriodMinutes: 15,
-          weeklyHolidayDay: 0,
-          workingDays: [1, 2, 3, 4, 5],
-        },
-        breaks: [
-          {
-            startedAt: new Date('2026-10-18T12:00:00.000Z'),
-            endedAt: new Date('2026-10-18T12:30:00.000Z'),
-          },
-        ],
+        breakHours: 0.5,
+        shiftDetails: { type: 'FIXED' },
       },
-    ]);
-    prisma.attendance.count.mockResolvedValueOnce(13);
+    ];
+    const buildDailySnapshot = jest
+      .spyOn(service as any, 'buildDailySnapshot')
+      .mockImplementation(async (day: Date) => ({
+        rows: historyRows.filter((row) => row.date.getTime() === day.getTime()),
+        summary: {},
+      }));
 
     const result = await service.getMyAttendanceHistory(
-      { fromDate: '2026-09-20', page: 2, limit: 10 },
+      { fromDate: '2026-10-17', page: 2, limit: 1 },
       mockUser,
     );
 
     expect(result).toEqual(
       expect.objectContaining({
-        total: 13,
+        total: 2,
         page: 2,
-        limit: 10,
+        limit: 1,
         data: [
           expect.objectContaining({
             id: 42,
@@ -599,30 +579,19 @@ describe('AttendanceService', () => {
         ],
       }),
     );
-    expect(prisma.attendance.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          employeeId: 7,
-          organizationId: 1,
-          deletedAt: null,
-          date: {
-            gte: new Date('2026-09-20T00:00:00.000Z'),
-            lte: new Date('2026-10-19T00:00:00.000Z'),
-          },
-        }),
-        skip: 10,
-        take: 10,
-        orderBy: { date: 'desc' },
-      }),
-    );
+    expect(buildDailySnapshot).toHaveBeenCalledTimes(3);
   });
 
   it('defaults attendance history to 30 days and supports all history', async () => {
     jest.setSystemTime(new Date('2026-10-19T12:00:00.000Z'));
     prisma.employee.findFirst.mockResolvedValue({ id: 7 });
+    prisma.employee.findUnique.mockResolvedValue({
+      hireDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
     prisma.organization.findUnique.mockResolvedValue({ timezone: 'UTC' });
-    prisma.attendance.findMany.mockResolvedValue([]);
-    prisma.attendance.count.mockResolvedValue(0);
+    const buildDailySnapshot = jest
+      .spyOn(service as any, 'buildDailySnapshot')
+      .mockResolvedValue({ rows: [], summary: {} });
 
     await service.getMyAttendanceHistory({ page: 1, limit: 10 }, mockUser);
     await service.getMyAttendanceHistory(
@@ -630,22 +599,18 @@ describe('AttendanceService', () => {
       mockUser,
     );
 
-    expect(prisma.attendance.findMany).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        where: expect.objectContaining({
-          date: {
-            gte: new Date('2026-09-20T00:00:00.000Z'),
-            lte: new Date('2026-10-19T00:00:00.000Z'),
-          },
-        }),
-      }),
+    expect(buildDailySnapshot).toHaveBeenCalledTimes(49);
+    expect(buildDailySnapshot.mock.calls[0][0]).toEqual(
+      new Date('2026-09-20T00:00:00.000Z'),
     );
-    expect(prisma.attendance.findMany).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        where: expect.not.objectContaining({ date: expect.anything() }),
-      }),
+    expect(buildDailySnapshot.mock.calls[29][0]).toEqual(
+      new Date('2026-10-19T00:00:00.000Z'),
+    );
+    expect(buildDailySnapshot.mock.calls[30][0]).toEqual(
+      new Date('2026-10-01T00:00:00.000Z'),
+    );
+    expect(buildDailySnapshot.mock.calls[48][0]).toEqual(
+      new Date('2026-10-19T00:00:00.000Z'),
     );
   });
 

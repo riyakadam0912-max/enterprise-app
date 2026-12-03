@@ -1133,6 +1133,15 @@ describe('LeaveRequestsService', () => {
   });
 
   describe('approveCompOffClaim', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it.each([
       [4, 0.5],
       [7.99, 0.5],
