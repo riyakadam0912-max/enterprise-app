@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { type ColumnDef } from '@tanstack/react-table';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -88,6 +89,7 @@ export default function ScopedLeavePage() {
 
 function LeavePage() {
   const session = useAuthSession();
+  const searchParams = useSearchParams();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
@@ -117,6 +119,15 @@ function LeavePage() {
       reason: '',
     },
   });
+
+  useEffect(() => {
+    if (!canCreateOwnRequest || searchParams.get('create') !== '1') return;
+    const startDate = searchParams.get('startDate') ?? '';
+    const endDate = searchParams.get('endDate') ?? startDate;
+    if (startDate) form.setValue('startDate', startDate);
+    if (endDate) form.setValue('endDate', endDate);
+    setCreateOpen(true);
+  }, [canCreateOwnRequest, form, searchParams]);
 
   useEffect(() => {
     async function load() {

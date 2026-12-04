@@ -282,7 +282,7 @@ export default function SuperAdminRoles() {
                 </tbody>
               </table>
               {filteredModules.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-500">No modules match "{query}".</div>
+                <div className="p-10 text-center text-sm text-slate-500">No modules match &quot;{query}&quot;.</div>
               ) : null}
             </div>
           )}

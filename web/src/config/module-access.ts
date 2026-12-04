@@ -55,10 +55,10 @@ export function canAccessModule(
   permissions: string[],
 ): boolean {
   if (role === 'SUPER_ADMIN') return true;
-  const module = MODULE_ACCESS.find((entry) => entry.id === moduleId);
-  if (!module) return true;
-  if (!hasModulePermissionCatalog(permissions)) return module.legacyRoles.includes(role);
-  return permissions.includes(module.permission);
+  const moduleEntry = MODULE_ACCESS.find((entry) => entry.id === moduleId);
+  if (!moduleEntry) return true;
+  if (!hasModulePermissionCatalog(permissions)) return moduleEntry.legacyRoles.includes(role);
+  return permissions.includes(moduleEntry.permission);
 }
 
 export function getModuleForPath(pathname: string): ModuleAccessDefinition | undefined {

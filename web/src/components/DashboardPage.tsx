@@ -7,8 +7,9 @@ import { useRouter } from 'next/navigation';
 import { DashboardStats, getDashboardStats } from '@/api/dashboardApi';
 import { checkIn, checkOut, getMyAttendanceSnapshot, getTodayAttendance, type MyAttendanceResponse, type TodayAttendanceResponse } from '@/api/attendanceApi';
 import { getEmployee, getEmployees, type Employee } from '@/api/employeesApi';
-import { getLeaveRequests, type LeaveRequest } from '@/api/leaveRequestsApi';
-import { getTask, getTasks, submitTaskWork, updateTaskStatus, type Task } from '@/api/tasksApi';
+import { getLeaveRequests, hrApproveLeaveRequest, managerApproveLeaveRequest, rejectLeaveRequest, type LeaveRequest } from '@/api/leaveRequestsApi';
+import { getTask, getTasks, submitTaskWork, updateTaskStatus, updateTaskTimer, type Task } from '@/api/tasksApi';
+import { createTimesheet, getTimesheetsReport, submitTimesheet, type TimesheetRow } from '@/api/timesheetsApi';
 import { formatInrCurrency } from '@/utils/formatCurrency';
 import { formatHoursDuration } from '@/lib/time-format';
 import { useAnalyticsSummary } from '@/hooks/useAnalyticsSummary';
@@ -190,11 +191,111 @@ function DashboardHeader({ eyebrow, title, description }: { eyebrow: string; tit
   );
 }
 
-function AdminDashboard() {
+function dateInput(value: Date) {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+}
+
+function weekBounds() {
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  return { from: dateInput(monday), to: dateInput(sunday) };
+}
+
+function TodayTimesheets({ tasks }: { tasks: Task[] }) {
+  const bounds = useMemo(weekBounds, []);
+  const [rows, setRows] = useState<TimesheetRow[]>([]);
+  const [taskId, setTaskId] = useState<number | ''>('');
+  const [hours, setHours] = useState('');
+  const [date, setDate] = useState(dateInput(new Date()));
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await getTimesheetsReport({ dateFrom: bounds.from, dateTo: bounds.to, limit: 100 });
+      setRows(result.data ?? []);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to load this week’s timesheets.');
+    }
+  }, [bounds.from, bounds.to]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const draftRows = useMemo(() => rows.filter((row) => row.status === 'PENDING' || row.status === 'REJECTED'), [rows]);
+  const totalHours = useMemo(() => rows.reduce((total, row) => total + Number(row.hours || 0), 0), [rows]);
+
+  async function addTime(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const task = tasks.find((item) => item.id === taskId);
+    const parsedHours = Number(hours);
+    if (!task || !Number.isFinite(parsedHours) || parsedHours <= 0) {
+      setError('Choose a task and enter a duration greater than zero.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await createTimesheet({ task: taskTitle(task), taskId: task.id, project: task.projectRef?.projectName ?? task.project, projectId: task.projectId, date, hours: parsedHours, notes: notes.trim() || null });
+      setTaskId('');
+      setHours('');
+      setNotes('');
+      setMessage('Draft time saved.');
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to save time. Your entries were kept.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitWeek() {
+    if (draftRows.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const failures: string[] = [];
+      for (const row of draftRows) {
+        try {
+          await submitTimesheet(row.id);
+        } catch (reason) {
+          const detail = reason instanceof Error ? reason.message : 'Submission failed';
+          const dateLabel = row.date ? row.date.slice(0, 10) : 'date missing';
+          failures.push(`${row.task || `Entry #${row.id}`} (${dateLabel}, ${row.hours}h): ${detail}`);
+        }
+      }
+      await load();
+      if (failures.length > 0) setError(`Some entries need attention: ${failures.join(', ')}`);
+      else setMessage('This week’s draft time was submitted.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Panel title="This Week’s Time" description="Attendance hours stay separate; log project time explicitly here.">
+    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-2xl font-semibold text-slate-950">{totalHours.toFixed(2)}h</p><button type="button" onClick={() => void submitWeek()} disabled={busy || draftRows.length === 0} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Submitting…' : 'Submit Week'}</button></div>
+    {message ? <p role="status" className="mt-3 text-sm text-emerald-700">{message}</p> : null}
+    {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
+    <form onSubmit={addTime} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_110px_150px_auto]"><select aria-label="Task for time entry" value={taskId} onChange={(event) => setTaskId(event.target.value ? Number(event.target.value) : '')} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value="">Choose task</option>{tasks.map((task) => <option key={task.id} value={task.id}>{taskTitle(task)}</option>)}</select><input aria-label="Hours" type="number" min="0.01" step="0.25" value={hours} onChange={(event) => setHours(event.target.value)} placeholder="Hours" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /><input aria-label="Time date" type="date" value={date} min={bounds.from} max={bounds.to} onChange={(event) => setDate(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /><button type="submit" disabled={busy} className="rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50">Log Time</button><input aria-label="Time note" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional note" className="sm:col-span-4 rounded-lg border border-slate-300 px-3 py-2 text-sm" /></form>
+  </Panel>;
+}
+
+function AdminDashboard({ session }: { session: Session }) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [leaveBusy, setLeaveBusy] = useState<number | null>(null);
+  const [leaveNotice, setLeaveNotice] = useState<string | null>(null);
   const todayAttendance = useTodayAttendance();
   const analyticsSummary = useAnalyticsSummary();
+  const isHr = session.role === 'HR';
 
   const refreshAnalytics = useCallback(() => {
     void analyticsSummary.refetch();
@@ -231,6 +332,33 @@ function AdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    void getLeaveRequests().then(setLeaveRequests).catch(() => undefined);
+  }, []);
+
+  const actionableLeaves = useMemo(
+    () => leaveRequests.filter((request) => (isHr ? request.status === 'PENDING_HR' : request.status === 'PENDING_MANAGER')).slice(0, 6),
+    [isHr, leaveRequests],
+  );
+
+  const decideLeave = useCallback(async (request: LeaveRequest, decision: 'approve' | 'reject') => {
+    setLeaveBusy(request.id);
+    setLeaveNotice(null);
+    try {
+      if (decision === 'approve') {
+        await (isHr ? hrApproveLeaveRequest(request.id) : managerApproveLeaveRequest(request.id));
+      } else {
+        await rejectLeaveRequest(request.id);
+      }
+      setLeaveRequests((current) => current.filter((item) => item.id !== request.id));
+      setLeaveNotice(`${request.employee?.name ?? 'Leave request'} was ${decision === 'approve' ? 'approved' : 'rejected'}.`);
+    } catch (error) {
+      setLeaveNotice(error instanceof Error ? error.message : 'Unable to update this leave request.');
+    } finally {
+      setLeaveBusy(null);
+    }
+  }, [isHr]);
+
   if (!stats && !statsError) {
     return (
       <div className="min-h-full bg-slate-50 p-6">
@@ -262,10 +390,21 @@ function AdminDashboard() {
     <div className="min-h-full bg-slate-50 p-4 sm:p-6">
       <DashboardHeader eyebrow="Workspace" title="Organization overview" description="A calm snapshot of people, attendance, revenue, and operational follow-up." />
       {statsError ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span>Could not load live stats: {statsError}</span><button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-100">Retry</button></div> : null}
+      {leaveNotice ? <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{leaveNotice}</div> : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {kpis.map((card) => <StatCard key={card.label} label={card.label} value={card.value} />)}
       </div>
+
+      {actionableLeaves.length > 0 ? <div className="mt-6"><Panel title={isHr ? 'HR Leave Requests' : 'Needs My Decision'} description="Review the request details before making a decision." action={<Link href="/dashboard/leave" className="text-sm font-semibold text-slate-700 underline focus-visible:outline focus-visible:outline-2">Open leave</Link>}>
+        <div className="space-y-3">{actionableLeaves.map((request) => <div key={request.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"><div>
+            <p className="text-sm font-semibold text-slate-900">{request.employee?.name ?? 'Employee'}</p>
+            <p className="mt-1 text-sm text-slate-600">{formatDate(request.startDate)} – {formatDate(request.endDate)} · {request.leaveType.replaceAll('_', ' ')}</p>
+            {request.reason ? <p className="mt-2 text-sm text-slate-500">{request.reason}</p> : null}
+          </div><div className="flex shrink-0 gap-2"><button type="button" disabled={leaveBusy !== null} onClick={() => void decideLeave(request, 'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{leaveBusy === request.id ? 'Saving…' : 'Approve'}</button><button type="button" disabled={leaveBusy !== null} onClick={() => void decideLeave(request, 'reject')} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Reject</button></div></div>
+        </div>)}</div>
+      </Panel></div> : null}
 
       <Panel title="Attendance Today" description="Live snapshot for the current workday.">
         <div className="grid gap-3 md:grid-cols-4">
@@ -349,6 +488,8 @@ function ManagerDashboard({ session }: { session: Session }) {
   const [todayAttendance, setTodayAttendance] = useState<TodayAttendanceResponse | null>(null);
   const [personalAttendance, setPersonalAttendance] = useState<MyAttendanceResponse | null>(null);
   const [actionBusy, setActionBusy] = useState<'check-in' | 'check-out' | null>(null);
+  const [leaveBusy, setLeaveBusy] = useState<number | null>(null);
+  const [leaveNotice, setLeaveNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -401,17 +542,40 @@ function ManagerDashboard({ session }: { session: Session }) {
   }, []);
   const activeEmployees = useMemo(() => employees.filter((employee) => (employee.status ?? 'ACTIVE').toUpperCase() !== 'INACTIVE').length, [employees]);
   const pendingLeaves = useMemo(() => leaveRequests.filter((request) => request.status === 'PENDING_MANAGER' || request.status === 'PENDING_HR').length, [leaveRequests]);
-  const todayRows = todayAttendance?.rows ?? [];
+  const todayRows = useMemo(() => todayAttendance?.rows ?? [], [todayAttendance?.rows]);
   const todaySummary = todayAttendance?.summary;
+  const teamTodayGroups = useMemo(() => [
+    { label: 'Checked in', rows: todayRows.filter((row) => ['PRESENT', 'LATE', 'HALF_DAY'].includes(String(row.status).toUpperCase())) },
+    { label: 'On approved leave', rows: todayRows.filter((row) => String(row.status).toUpperCase() === 'LEAVE') },
+    { label: 'Awaiting check-in', rows: todayRows.filter((row) => ['ABSENT', 'NOT_CHECKED_IN'].includes(String(row.status).toUpperCase())) },
+  ], [todayRows]);
   const hasAssignedShift = Boolean(personalAttendance?.shiftDetails) && personalAttendance?.activeAttendance?.kind !== 'REVIEW_REQUIRED';
   const canCheckIn = personalAttendance?.capabilities?.canCheckIn ?? (hasAssignedShift && !personalAttendance?.activeSession && (personalAttendance?.shiftDetails?.type === 'FLEXIBLE' || !personalAttendance?.checkIn));
   const canCheckOut = personalAttendance?.capabilities?.canCheckOut ?? Boolean(personalAttendance?.checkIn && !personalAttendance?.checkOut);
 
+  const decideManagerLeave = useCallback(async (request: LeaveRequest, decision: 'approve' | 'reject') => {
+    setLeaveBusy(request.id);
+    setLeaveNotice(null);
+    try {
+      if (decision === 'approve') await managerApproveLeaveRequest(request.id);
+      else await rejectLeaveRequest(request.id);
+      setLeaveRequests((current) => current.filter((item) => item.id !== request.id));
+      setLeaveNotice(`${request.employee?.name ?? 'Leave request'} was ${decision === 'approve' ? 'approved' : 'rejected'}.`);
+    } catch (reason) {
+      setLeaveNotice(reason instanceof Error ? reason.message : 'Unable to update this leave request.');
+    } finally {
+      setLeaveBusy(null);
+    }
+  }, []);
+
   const handleAttendanceAction = useCallback(async (mode: 'check-in' | 'check-out') => {
     setActionBusy(mode);
     try {
-      if (mode === 'check-in') await checkIn({});
-      else await checkOut({});
+       if (mode === 'check-in') await checkIn({});
+       else {
+         if (currentTimerTask) await updateTaskTimer(currentTimerTask.id, 'stop');
+         await checkOut({});
+       }
       await loadDashboard();
     } catch (actionError) {
       await loadDashboard();
@@ -419,7 +583,7 @@ function ManagerDashboard({ session }: { session: Session }) {
     } finally {
       setActionBusy(null);
     }
-  }, [loadDashboard]);
+  }, [currentTimerTask, loadDashboard]);
 
   if (loading && !stats && reviewQueue.length === 0) {
     return <div className="min-h-full bg-slate-50 p-4 sm:p-6"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, index) => <CardSkeleton key={index} />)}</div></div>;
@@ -478,6 +642,11 @@ function ManagerDashboard({ session }: { session: Session }) {
 
       <div className="mt-4"><CalendarPage compact /></div>
 
+      {leaveRequests.some((request) => request.status === 'PENDING_MANAGER') || leaveNotice ? <div className="mt-6"><Panel title="Needs My Decision" description="Review pending leave requests from your direct reports." action={<Link href="/dashboard/leave" className="text-sm font-semibold text-slate-700 underline">Open leave</Link>}>
+        {leaveNotice ? <p role="status" className="mb-3 text-sm text-emerald-700">{leaveNotice}</p> : null}
+        <div className="space-y-3">{leaveRequests.filter((request) => request.status === 'PENDING_MANAGER').slice(0, 6).map((request) => <div key={request.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-slate-900">{request.employee?.name ?? 'Employee'}</p><p className="mt-1 text-sm text-slate-600">{request.startDate.slice(0, 10)} to {request.endDate.slice(0, 10)} · {request.leaveType.replaceAll('_', ' ')}</p><p className="mt-1 text-xs text-slate-500">{request.reason || 'No reason provided'}</p></div><div className="flex gap-2"><button type="button" disabled={leaveBusy === request.id} onClick={() => void decideManagerLeave(request, 'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Approve</button><button type="button" disabled={leaveBusy === request.id} onClick={() => void decideManagerLeave(request, 'reject')} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">Reject</button></div></div></div>)}</div>
+      </Panel></div> : null}
+
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <Panel title="Needs Review" description="Tasks submitted by the team and waiting for attention." action={<Link href="/dashboard/tasks" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Open tasks</Link>}>
           <div className="space-y-3">
@@ -494,9 +663,8 @@ function ManagerDashboard({ session }: { session: Session }) {
               </div>
             ))}
           </div>
-        </Panel>
-
-        <div className="space-y-6">
+         </Panel>
+         <div className="space-y-6">
           <Panel title="Attendance Toggle" description="Use this card to check in or check out quickly.">
             <div className="space-y-4">
               {!hasAssignedShift ? <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Assign an active flexible or fixed shift before checking in.</div> : null}
@@ -535,9 +703,9 @@ function ManagerDashboard({ session }: { session: Session }) {
                   <StatCard label="Leave" value={String(todaySummary?.leave ?? 0)} />
                   <StatCard label="Half Day" value={String(todaySummary?.halfDay ?? 0)} />
                 </div>
-                <div className="mt-5 space-y-3">
-                  {todayRows.slice(0, 6).map((row) => (
-                    <div key={row.employeeId} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                 <div className="mt-5 space-y-5">
+                   {teamTodayGroups.map((group) => group.rows.length > 0 ? <div key={group.label}><h3 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">{group.label}</h3><div className="space-y-3">{group.rows.slice(0, 6).map((row) => (
+                     <div key={row.employeeId} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <p className="text-sm font-semibold text-slate-900">{row.employee.name}</p>
@@ -550,8 +718,8 @@ function ManagerDashboard({ session }: { session: Session }) {
                         <p>Check out: {formatTime(row.checkOut)}</p>
                         <p>Late: {row.lateMinutes} mins</p>
                       </div>
-                    </div>
-                  ))}
+                     </div>
+                   ))}</div></div> : null)}
                   {todayRows.length === 0 ? <EmptyState title="No attendance data" description="Today’s attendance snapshot will appear here once records are available." /> : null}
                 </div>
               </>
@@ -673,8 +841,11 @@ function EmployeeDashboard({ session }: { session: Session }) {
     if (!session.employeeId) return;
     setActionBusy(mode);
     try {
-      if (mode === 'check-in') await checkIn({});
-      else await checkOut({});
+       if (mode === 'check-in') await checkIn({});
+       else {
+         if (currentTimerTask) await updateTaskTimer(currentTimerTask.id, 'stop');
+         await checkOut({});
+       }
       await loadDashboard();
     } catch (err) {
       await loadDashboard();
@@ -682,7 +853,7 @@ function EmployeeDashboard({ session }: { session: Session }) {
     } finally {
       setActionBusy(null);
     }
-  }, [loadDashboard, session.employeeId]);
+  }, [currentTimerTask, loadDashboard, session.employeeId]);
 
   const startTask = async (task: Task) => {
     if (taskBusy !== null) return;
@@ -695,6 +866,22 @@ function EmployeeDashboard({ session }: { session: Session }) {
       setNotice(`${taskTitle(task)} started.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start this task. Please try again.');
+    } finally {
+      setTaskBusy(null);
+    }
+  };
+
+  const completeTask = async (task: Task) => {
+    if (taskBusy !== null) return;
+    setTaskBusy(task.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await updateTaskStatus(task.id, 'COMPLETED');
+      handleTaskTimerUpdated(updated);
+      setNotice(`${taskTitle(task)} marked done.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark this task done. Please try again.');
     } finally {
       setTaskBusy(null);
     }
@@ -796,7 +983,7 @@ function EmployeeDashboard({ session }: { session: Session }) {
                       <StatusBadge status={task.status} />
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'PENDING' ? <button type="button" onClick={() => void startTask(task)} disabled={taskBusy !== null} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{taskBusy === task.id ? 'Starting…' : 'Start'}</button> : null}{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'IN_PROGRESS' ? <button type="button" onClick={() => setSubmittingTaskId(task.id)} disabled={taskBusy !== null || (submittingTaskId !== null && submittingTaskId !== task.id)} className="rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 disabled:opacity-50">Send for Review</button> : null}<TaskTimerSessionsCell taskId={task.id} estimateHours={task.estimatedHours} actualHours={task.actualHours} sessions={task.timerSessions} legacyTimerTotalSeconds={task.legacyTimerTotalSeconds} currentUserId={session.userId} canControl showStopLabel onTaskUpdated={handleTaskTimerUpdated} /></div>
+                   <div className="flex flex-wrap items-center gap-2">{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'PENDING' ? <button type="button" onClick={() => void startTask(task)} disabled={taskBusy !== null} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">{taskBusy === task.id ? 'Starting…' : 'Start'}</button> : null}{task.taskType !== 'SHOOT' && normalizeTaskStatus(task.status) === 'IN_PROGRESS' ? <><button type="button" onClick={() => void completeTask(task)} disabled={taskBusy !== null} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 disabled:opacity-50">{taskBusy === task.id ? 'Saving…' : 'Mark Done'}</button><button type="button" onClick={() => setSubmittingTaskId(task.id)} disabled={taskBusy !== null || (submittingTaskId !== null && submittingTaskId !== task.id)} className="rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 disabled:opacity-50">Send for Review</button></> : null}<TaskTimerSessionsCell taskId={task.id} estimateHours={task.estimatedHours} actualHours={task.actualHours} sessions={task.timerSessions} legacyTimerTotalSeconds={task.legacyTimerTotalSeconds} currentUserId={session.userId} canControl showStopLabel onTaskUpdated={handleTaskTimerUpdated} /></div>
                 </div>
                 {submittingTaskId === task.id ? <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void sendForReview(task); }}><label className="block text-sm font-medium text-slate-700">Submission link<input type="url" required value={submissionLink} onChange={(event) => setSubmissionLink(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:outline focus-visible:outline-2" /></label><label className="block text-sm font-medium text-slate-700">Note<textarea value={submissionNote} onChange={(event) => setSubmissionNote(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:outline focus-visible:outline-2" /></label><div className="flex gap-2"><button disabled={taskBusy !== null} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{taskBusy === task.id ? 'Sending…' : 'Submit for review'}</button><button type="button" disabled={taskBusy !== null} onClick={() => { setSubmittingTaskId(null); setSubmissionLink(''); setSubmissionNote(''); }} className="rounded-lg border border-slate-400 px-3 py-2 text-sm font-semibold">Cancel</button></div></form> : null}
                 {task.description ? <RichTextContent value={task.description} className="mt-3 line-clamp-2 text-sm text-slate-600" /> : null}
@@ -804,6 +991,7 @@ function EmployeeDashboard({ session }: { session: Session }) {
             ))}
           </div>
         </Panel>
+         <div className="mt-6"><TodayTimesheets tasks={priorityTasks} /></div>
 
         <div className="space-y-6">
           <Panel title="Attendance details" description="Your attendance and shift information.">
@@ -870,5 +1058,5 @@ export default function DashboardPage() {
 
   if (session.role === 'EMPLOYEE') return <EmployeeDashboard key={`${auth.user?.id}:${auth.organizationId}:${auth.activeBusinessUnitId}`} session={session} />;
   if (session.role === 'MANAGER') return <ManagerDashboard key={`${auth.user?.id}:${auth.organizationId}:${auth.activeBusinessUnitId}`} session={session} />;
-  return <AdminDashboard />;
+  return <AdminDashboard session={session} />;
 }

@@ -75,6 +75,54 @@ before(async () => {
   browser = await chromium.launch({ headless: true });
 });
 
+test('calendar shows approved leave as a source-linked event', { timeout: 120_000 }, async () => {
+  const session = { ...authPayload('EMPLOYEE'), employeeId: 42 };
+  const date = new Date().toISOString().slice(0, 10);
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/me/business-units') return fulfillJson(route, { success: true, data: { units: [], canSelectAll: false, assignedUnitId: null, isBusinessUnitAdmin: false } });
+    if (endpoint === '/tasks') return fulfillJson(route, { success: true, data: [{ id: 77, taskName: 'Calendar deadline', taskType: 'GENERAL', dueDate: `${date}T12:00:00Z`, status: 'IN_PROGRESS', assignedToUserId: 17, assignedToUser: { id: 17, name: 'Test Employee' } }] });
+    if (endpoint === '/leave-requests') return fulfillJson(route, { success: true, data: [{ id: 91, startDate: date, endDate: date, leaveType: 'CASUAL', status: 'APPROVED', employeeId: 42, employee: { id: 42, name: 'Test Employee' } }] });
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard/calendar`);
+    await page.getByText('Test Employee').first().waitFor();
+    await page.getByRole('heading', { name: 'Calendar deadline', exact: true }).waitFor();
+    await page.locator('a[href="/dashboard/tasks?task=77"]').click();
+    await page.waitForURL('**/dashboard/tasks?task=77');
+  } finally { await context.close(); }
+});
+
+test('manager Today groups team attendance and approves a leave request once', { timeout: 120_000 }, async () => {
+  const session = { ...authPayload('MANAGER'), employeeId: 5 };
+  const approvalCalls = [];
+  const row = (id, name, status, checkIn = null) => ({ id, employeeId: id, employee: { id, name, department: 'Ops', designation: 'Associate' }, date: new Date().toISOString(), checkIn, checkOut: null, status, lateMinutes: 0, overtimeHours: 0, shiftDetails: null });
+  const stats = { totalEmployees: 3, totalLeads: 0, totalTasks: 0, totalInvoices: 0, totalRevenue: 0, absenteeismRate: 0, revenuePerLead: 0, conversionRate: 0, tasksByStatus: {}, leadsByStatus: {}, totalDeals: 0, wonDeals: 0, lostDeals: 0, pipelineValue: 0, leadConversionRate: 0, dealsByStage: {}, revenueByMonth: [], hr: { pendingManagerLeaves: 1, pendingHrLeaves: 0, pendingExpenses: 0, approvedThisMonthLeaves: 0, rejectedThisMonthLeaves: 0, attendanceToday: {} } };
+  const leave = { id: 31, startDate: '2026-12-04', endDate: '2026-12-04', leaveType: 'CASUAL', reason: 'Personal', status: 'PENDING_MANAGER', employeeId: 7, employee: { id: 7, name: 'Leave Employee' } };
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/dashboard') return fulfillJson(route, { success: true, data: stats });
+    if (endpoint === '/tasks') return fulfillJson(route, { success: true, data: [] });
+    if (endpoint === '/employees') return fulfillJson(route, { success: true, data: [] });
+    if (endpoint === '/leave-requests') return fulfillJson(route, { success: true, data: [leave] });
+    if (endpoint === '/attendance/today') return fulfillJson(route, { success: true, data: { date: '2026-12-04', rows: [row(7, 'Checked In', 'PRESENT', '2026-12-04T09:00:00Z'), row(8, 'On Leave', 'LEAVE'), row(9, 'Awaiting Check In', 'ABSENT')], summary: { present: 1, leave: 1, absent: 1, halfDay: 0 } } });
+    if (endpoint === '/leave-requests/31/manager-approve') { approvalCalls.push(endpoint); return fulfillJson(route, { success: true, data: { ...leave, status: 'APPROVED' } }); }
+    if (endpoint === '/attendance/my') return fulfillJson(route, { success: true, data: { checkIn: null, checkOut: null, capabilities: { canCheckIn: false, canCheckOut: false }, shiftDetails: null } });
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard`);
+    await page.getByRole('heading', { name: 'Team Today' }).waitFor();
+    await page.getByText('Checked in', { exact: true }).waitFor();
+    await page.getByText('On approved leave', { exact: true }).waitFor();
+    await page.getByText('Awaiting check-in', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await page.getByText('Leave Employee was approved.', { exact: true }).waitFor();
+    assert.deepEqual(approvalCalls, ['/leave-requests/31/manager-approve']);
+  } finally { await context.close(); }
+});
+
 after(async () => {
   await browser?.close();
   if (server && server.exitCode === null) {
@@ -210,6 +258,54 @@ async function createPage({ sessionData, api } = {}) {
   return { context, page, diagnostics };
 }
 
+test('employee Today stops a running timer before checkout without duplicate requests', { timeout: 120_000 }, async () => {
+  const session = { ...authPayload('EMPLOYEE'), employeeId: 42 };
+  const calls = [];
+  const task = { id: 55, taskName: 'Close client brief', taskType: 'GENERAL', status: 'IN_PROGRESS', assignedToId: 42, assignedToUserId: 17, project: 'Alpha', dueDate: new Date().toISOString(), priority: 'HIGH', timerSessions: [{ id: 8, userId: 17, user: { name: 'Test Employee' }, status: 'RUNNING', startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), accumulatedSeconds: 120 }] };
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/me/business-units') return fulfillJson(route, { success: true, data: { units: [], canSelectAll: false, assignedUnitId: null, isBusinessUnitAdmin: false } });
+    if (endpoint === '/employees/42') return fulfillJson(route, { success: true, data: { id: 42, name: 'Test Employee' } });
+    if (endpoint === '/attendance/my') return fulfillJson(route, { success: true, data: { checkIn: '2026-12-04T09:00:00Z', checkOut: null, shiftDetails: { type: 'FIXED', startTime: '09:00', endTime: '18:00' }, capabilities: { canCheckIn: false, canCheckOut: true } } });
+    if (endpoint === '/tasks') return fulfillJson(route, { success: true, data: [task] });
+    if (endpoint === '/tasks/55/timer') { calls.push({ endpoint, method: route.request().method(), body: route.request().postDataJSON() }); return fulfillJson(route, { success: true, data: { ...task, timerSessions: [] } }); }
+    if (endpoint === '/attendance/check-out') { calls.push({ endpoint, method: route.request().method() }); return fulfillJson(route, { success: true, data: {} }); }
+    if (endpoint === '/timesheets/report') return fulfillJson(route, { success: true, data: { data: [], total: 0, page: 1, limit: 100 } });
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard`);
+    await page.getByRole('button', { name: 'Check Out', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Check Out', exact: true }).click();
+    await page.getByRole('button', { name: 'Check In', exact: true }).waitFor().catch(() => undefined);
+    assert.deepEqual(calls.slice(0, 2), [
+      { endpoint: '/tasks/55/timer', method: 'PATCH', body: { action: 'stop' } },
+      { endpoint: '/attendance/check-out', method: 'POST' },
+    ]);
+  } finally { await context.close(); }
+});
+
+test('employee Today submits weekly draft time and reports entry-specific validation errors', { timeout: 120_000 }, async () => {
+  const session = { ...authPayload('EMPLOYEE'), employeeId: 42 };
+  const task = { id: 56, taskName: 'Validate report', taskType: 'GENERAL', status: 'IN_PROGRESS', assignedToId: 42, assignedToUserId: 17, dueDate: new Date().toISOString(), timerSessions: [] };
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/employees/42') return fulfillJson(route, { success: true, data: { id: 42, name: 'Test Employee' } });
+    if (endpoint === '/attendance/my') return fulfillJson(route, { success: true, data: { checkIn: null, checkOut: null, shiftDetails: { type: 'FIXED', startTime: '09:00', endTime: '18:00' }, capabilities: { canCheckIn: true, canCheckOut: false } } });
+    if (endpoint === '/tasks') return fulfillJson(route, { success: true, data: [task] });
+    if (endpoint.startsWith('/timesheets/report')) return fulfillJson(route, { success: true, data: { data: [{ id: 71, task: 'Validate report', project: null, projectId: null, taskId: 56, date: new Date().toISOString(), hours: 2, status: 'PENDING', notes: null, employeeId: 42, employee: { id: 42, name: 'Test Employee' } }], total: 1, page: 1, limit: 100 } });
+    if (endpoint === '/timesheets/71/submit') return fulfillJson(route, { success: false, message: 'Missing required client code.' }, 422);
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard`);
+    await page.getByRole('button', { name: 'Submit Week', exact: true }).click();
+    const alert = page.getByRole('alert').filter({ hasText: 'Validate report' }).first();
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Missing required client code/);
+  } finally { await context.close(); }
+});
+
 test('employee Today checks in without leaving the dashboard', async () => {
   const session = { ...authPayload('EMPLOYEE'), employeeId: 42 };
   let checkedIn = false;
@@ -233,6 +329,25 @@ test('employee Today checks in without leaving the dashboard', async () => {
   } finally {
     await context.close();
   }
+});
+
+test('task creation opened with a project context preselects that project', { timeout: 120_000 }, async () => {
+  const session = authPayload('MANAGER');
+  const { context, page } = await createPage({ sessionData: session, api: (route, endpoint) => {
+    if (endpoint === '/auth/me') return fulfillJson(route, { success: true, data: session });
+    if (endpoint === '/projects') return fulfillJson(route, { success: true, data: [{ id: 12, projectName: 'Alpha Project' }] });
+    if (endpoint === '/users/assignable') return fulfillJson(route, { success: true, data: [{ id: 21, name: 'Assigned Employee', role: 'EMPLOYEE', managerId: 17 }] });
+    if (endpoint === '/tasks') return fulfillJson(route, { success: true, data: [] });
+    return fulfillJson(route, { success: true, data: [] });
+  } });
+  try {
+    await gotoWithRetry(page, `${baseUrl}/dashboard/tasks?create=task&projectId=12`);
+    await page.getByRole('dialog').waitFor();
+    await page.locator('option[value="12"]').waitFor({ state: 'attached' });
+    const projectSelect = page.getByRole('combobox', { name: 'Project', exact: true });
+    assert.equal(await projectSelect.inputValue(), '12');
+    assert.equal(await projectSelect.locator('option:checked').innerText(), 'Alpha Project');
+  } finally { await context.close(); }
 });
 
 async function loginWithoutOrganization(page) {

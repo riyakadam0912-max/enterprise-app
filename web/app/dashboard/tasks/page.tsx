@@ -910,6 +910,8 @@ function AllTasksPage() {
   const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const createType = searchParams.get('create') === 'shoot' ? 'SHOOT' : 'GENERAL';
+  const requestedProjectId = Number(searchParams.get('projectId'));
+  const initialProjectId = Number.isInteger(requestedProjectId) && requestedProjectId > 0 ? requestedProjectId : null;
 
   useEffect(() => {
     if (searchParams.get('create') === 'task' || searchParams.get('create') === 'shoot') {
@@ -1671,6 +1673,7 @@ function AllTasksPage() {
         <CreateTaskDrawer
           open={showCreateTask}
           initialTaskType={createType}
+          initialProjectId={initialProjectId}
           onClose={() => setShowCreateTask(false)}
           onCreated={async () => {
             setShowCreateTask(false);

@@ -17,6 +17,7 @@ type CreateTaskDrawerProps = {
   onClose: () => void;
   onCreated: () => Promise<void>;
   initialTaskType?: 'GENERAL' | 'SHOOT';
+  initialProjectId?: number | null;
 };
 
 type AssignableUser = { id: number; name: string; role: string; managerId?: number | null };
@@ -49,7 +50,7 @@ const buildEmptyForm = () => ({
   driveLink: '',
 });
 
-export default function CreateTaskDrawer({ open, onClose, onCreated, initialTaskType = 'GENERAL' }: CreateTaskDrawerProps) {
+export default function CreateTaskDrawer({ open, onClose, onCreated, initialTaskType = 'GENERAL', initialProjectId = null }: CreateTaskDrawerProps) {
   const authSession = useAuthSession();
   const role = authSession.role;
   const currentUserId = authSession.user?.id ?? null;
@@ -75,14 +76,27 @@ export default function CreateTaskDrawer({ open, onClose, onCreated, initialTask
 
   useEffect(() => {
     if (!open) return;
-    setForm((previous) => ({ ...previous, taskType: initialTaskType }));
+    setForm((previous) => ({
+      ...previous,
+      taskType: initialTaskType,
+      projectId: initialProjectId != null ? String(initialProjectId) : previous.projectId,
+    }));
 
     async function loadOptions() {
+      let loadedProjects: Project[] = [];
       try {
-        setProjects(await getProjects());
+        loadedProjects = await getProjects();
+        setProjects(loadedProjects);
       } catch (loadError) {
         reportError(loadError, 'Unable to load projects');
         setProjects([]);
+      }
+
+      if (initialProjectId != null) {
+        const selected = loadedProjects.find((project) => project.id === initialProjectId);
+        if (selected) {
+          setForm((previous) => ({ ...previous, projectId: String(selected.id), project: selected.projectName }));
+        }
       }
 
       if (!canManageProjects(role) && !canAccessUsers(role)) return;
@@ -101,7 +115,7 @@ export default function CreateTaskDrawer({ open, onClose, onCreated, initialTask
     }
 
     void loadOptions();
-  }, [currentUserId, initialTaskType, open, role]);
+  }, [currentUserId, initialProjectId, initialTaskType, open, role]);
 
   useEffect(() => {
     if (!open) return;
@@ -322,6 +336,7 @@ export default function CreateTaskDrawer({ open, onClose, onCreated, initialTask
             <label className="block space-y-1.5">
               <span className="text-sm font-medium text-slate-700">Project <span className="font-normal text-slate-400">(optional)</span></span>
               <select
+                aria-label="Project"
                 className={field}
                 value={form.projectId}
                 onChange={(event) => {

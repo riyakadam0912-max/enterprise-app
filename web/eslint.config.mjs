@@ -36,6 +36,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-test-ui/**",
     "out/**",
     "build/**",
     "android/**/build/**",
