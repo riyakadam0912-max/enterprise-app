@@ -55,7 +55,7 @@ export default function ShootAttendanceButton({
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled || saving}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:bg-gray-300 sm:w-auto"
+        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Camera className="h-4 w-4" />
         {shootDuration
