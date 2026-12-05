@@ -96,6 +96,12 @@ axiosClient.interceptors.request.use(
         const isOrganizationDiscoveryRequest = requestUrl
           .split('?')[0]
           .endsWith('/organizations/accessible');
+        // Personal attendance belongs to the signed-in user's home organization.
+        // Do not apply an administrator's selected tenant or business-unit scope
+        // to this endpoint; organization-level attendance uses those headers.
+        const isPersonalAttendanceRequest = requestUrl
+          .split('?')[0]
+          .endsWith('/attendance/my');
 
         config.headers = config.headers ?? {};
 
@@ -113,7 +119,8 @@ axiosClient.interceptors.request.use(
         if (
           isPrivilegedTenantContext &&
           !isAuthRequest &&
-          !isOrganizationDiscoveryRequest
+          !isOrganizationDiscoveryRequest &&
+          !isPersonalAttendanceRequest
         ) {
           const activeOrgId = getActiveOrganizationId();
           if (activeOrgId != null) {
@@ -127,7 +134,7 @@ axiosClient.interceptors.request.use(
 
         // Add X-Business-Unit-Id when a specific BU is selected
         // Only sent for non-auth endpoints
-        if (!isAuthRequest) {
+        if (!isAuthRequest && !isPersonalAttendanceRequest) {
           const activeBUId = getActiveBusinessUnitId();
           if (activeBUId != null) {
             config.headers['X-Business-Unit-Id'] = String(activeBUId);
