@@ -115,6 +115,7 @@ export async function apiClient<T>(
     url: endpoint,
     method:
       (options.method ?? 'GET') as AxiosRequestConfig['method'],
+    signal: options.signal ?? undefined,
     headers: {
       ...(options.headers as
         | Record<string, string>

@@ -3,7 +3,7 @@
 import { canLoadPersonalAttendance } from '@/utils/auth/personal-attendance';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuthSession } from '@/stores/auth-store';
+import { getActiveOrganizationId, isSuperAdminSession, useAuthSession } from '@/stores/auth-store';
 import { ApiError } from '@/api/apiClient';
 import {
   AttendanceActionPayload,
@@ -153,24 +153,33 @@ export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 
 
 export function useTodayAttendance(date?: string) {
   const auth = useAuthSession();
-  const enabled = Boolean(auth.user);
-  const organizationScopeKey = `${auth.user?.id}:${auth.organizationId}:${auth.activeBusinessUnitId}`;
+  const isPlatformTenantView = isSuperAdminSession(auth);
+  const activeOrganizationId = isPlatformTenantView
+    ? getActiveOrganizationId()
+    : auth.organizationId;
+  const enabled = Boolean(auth.user) && (!isPlatformTenantView || activeOrganizationId != null);
+  const organizationScopeKey = `${auth.user?.id}:${activeOrganizationId}:${auth.activeBusinessUnitId}`;
   const [data, setData] = useState<TodayAttendanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestController = useRef<AbortController | null>(null);
 
   const fetchToday = useCallback(async (silent = false) => {
     if (!enabled) return;
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
     if (!silent) setLoading(true);
     setError(null);
     try {
       if (!silent) setData(null);
-      setData(await getTodayAttendance(date));
+      setData(await getTodayAttendance(date, controller.signal));
     } catch (err) {
+      if (controller.signal.aborted) return;
       const message = err instanceof Error ? err.message : undefined;
       setError(getFriendlyLoadError(message));
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && requestController.current === controller) setLoading(false);
     }
   }, [date, enabled, organizationScopeKey]);
 
@@ -187,6 +196,7 @@ export function useTodayAttendance(date?: string) {
     document.addEventListener('visibilitychange', refreshSilently);
 
     return () => {
+      requestController.current?.abort();
       window.clearInterval(interval);
       window.removeEventListener('focus', refreshSilently);
       document.removeEventListener('visibilitychange', refreshSilently);

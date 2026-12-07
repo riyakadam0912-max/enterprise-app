@@ -417,8 +417,13 @@ export function stopAttendanceBreak(): Promise<unknown> {
   return apiClient('/attendance/break/stop', { method: 'POST' });
 }
 
-export function getTodayAttendance(date?: string): Promise<TodayAttendanceResponse> {
-  return apiClient<TodayAttendanceResponse>(`/attendance/today${buildQuery({ date })}`);
+export function getTodayAttendance(
+  date?: string,
+  signal?: AbortSignal,
+): Promise<TodayAttendanceResponse> {
+  return apiClient<TodayAttendanceResponse>(`/attendance/today${buildQuery({ date })}`, {
+    signal,
+  });
 }
 
 export function getEmployeeAttendance(employeeId: number, month?: string): Promise<EmployeeAttendanceResponse> {

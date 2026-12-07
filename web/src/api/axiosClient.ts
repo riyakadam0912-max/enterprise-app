@@ -35,6 +35,22 @@ interface AuthRefreshPayload {
 
 let isRefreshing = false;
 
+let tenantContextExitInProgress = false;
+const tenantRequestControllers = new Set<AbortController>();
+
+export function beginTenantContextExit(): void {
+  tenantContextExitInProgress = true;
+  tenantRequestControllers.forEach((controller) => controller.abort());
+  tenantRequestControllers.clear();
+}
+
+function releaseTenantRequest(config: (InternalAxiosRequestConfig & {
+  __tenantRequestController?: AbortController;
+}) | undefined): void {
+  const controller = config?.__tenantRequestController;
+  if (controller) tenantRequestControllers.delete(controller);
+}
+
 let failedQueue: Array<{
   resolve: (value?: unknown) => void;
   reject: (reason?: unknown) => void;
@@ -79,6 +95,11 @@ export const axiosClient = axios.create({
 axiosClient.interceptors.request.use(
   (config) => {
     if (typeof window !== 'undefined') {
+      const requestedOrganizationId = config.headers?.['X-Organization-Id'];
+      if (tenantContextExitInProgress && requestedOrganizationId) {
+        throw new axios.CanceledError('Organization context is being cleared');
+      }
+
       // Attendance is protected; do not restart its requests after session loss.
       const attendanceRequest = /(?:^|\/)attendance(?:\/|$)/.test((config.url ?? '').split('?')[0]);
       if (attendanceRequest && !getAuthSessionSnapshot().user) {
@@ -124,7 +145,16 @@ axiosClient.interceptors.request.use(
         ) {
           const activeOrgId = getActiveOrganizationId();
           if (activeOrgId != null) {
+            tenantContextExitInProgress = false;
             config.headers['X-Organization-Id'] = String(activeOrgId);
+            if (!config.signal) {
+              const controller = new AbortController();
+              config.signal = controller.signal;
+              (config as InternalAxiosRequestConfig & {
+                __tenantRequestController?: AbortController;
+              }).__tenantRequestController = controller;
+              tenantRequestControllers.add(controller);
+            }
           } else {
             delete config.headers['X-Organization-Id'];
           }
@@ -167,10 +197,13 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
 
   (response) => {
+    releaseTenantRequest(response.config);
     return response;
   },
 
   async (error: AxiosError) => {
+
+    releaseTenantRequest(error.config as InternalAxiosRequestConfig | undefined);
 
     const originalRequest =
       error.config as InternalAxiosRequestConfig & {

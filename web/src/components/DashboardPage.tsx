@@ -14,7 +14,7 @@ import { apiClient } from '@/api/apiClient';
 import { formatHoursDuration } from '@/lib/time-format';
 import { useAnalyticsSummary } from '@/hooks/useAnalyticsSummary';
 import { useAttendanceSummary, useTodayAttendance } from '@/hooks/useAttendance';
-import { useAuthSession } from '@/stores/auth-store';
+import { getActiveOrganizationId, isSuperAdminSession, useAuthSession } from '@/stores/auth-store';
 import { canLoadPersonalAttendance } from '@/utils/auth/personal-attendance';
 import TimesheetsReport from './dashboard/TimesheetsReport';
 import DashboardChartsSkeleton from './dashboard/DashboardChartsSkeleton';
@@ -635,6 +635,8 @@ function AdminDashboard({ session }: { session: Session }) {
 // Retained for reference while the dashboard workflow is migrated incrementally.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function ManagerDashboardLegacy({ session }: { session: Session }) {
+  const authSession = useAuthSession();
+  const canLoadTenantAttendance = !isSuperAdminSession(authSession) || getActiveOrganizationId() != null;
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [timesheets, setTimesheets] = useState<TimesheetRow[]>([]);
@@ -659,7 +661,7 @@ function ManagerDashboardLegacy({ session }: { session: Session }) {
       getTasks(),
       getLeaveRequests(),
       getTimesheetsReport({ status: 'SUBMITTED', limit: 100 }),
-      getTodayAttendance(),
+      canLoadTenantAttendance ? getTodayAttendance() : Promise.resolve(null),
       getMyAttendanceSnapshot(),
     ]);
 
@@ -668,12 +670,12 @@ function ManagerDashboardLegacy({ session }: { session: Session }) {
     if (tasksResult.status === 'fulfilled') setTasks(tasksResult.value); else nextError = nextError ?? 'Failed to load task list';
     if (leavesResult.status === 'fulfilled') setLeaveRequests(leavesResult.value); else nextError = nextError ?? 'Failed to load leave requests';
     if (timesheetsResult.status === 'fulfilled') setTimesheets(timesheetsResult.value.data ?? []); else nextError = nextError ?? 'Failed to load timesheet approvals';
-    if (attendanceResult.status === 'fulfilled') setTodayAttendance(attendanceResult.value); else nextError = nextError ?? 'Failed to load today attendance';
+    if (attendanceResult.status === 'fulfilled' && attendanceResult.value) setTodayAttendance(attendanceResult.value); else if (attendanceResult.status === 'rejected') nextError = nextError ?? 'Failed to load today attendance';
     if (personalAttendanceResult.status === 'fulfilled') setPersonalAttendance(personalAttendanceResult.value);
 
     setError(nextError);
     setLoading(false);
-  }, []);
+  }, [canLoadTenantAttendance]);
 
   useEffect(() => {
     queueMicrotask(() => void loadDashboard());
@@ -948,6 +950,8 @@ function ManagerDashboardLegacy({ session }: { session: Session }) {
 }
 
 function ManagerDashboard({ session }: { session: Session }) {
+  const authSession = useAuthSession();
+  const canLoadTenantAttendance = !isSuperAdminSession(authSession) || getActiveOrganizationId() != null;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [timesheets, setTimesheets] = useState<TimesheetRow[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
@@ -967,18 +971,18 @@ function ManagerDashboard({ session }: { session: Session }) {
       getTasks(),
       getTimesheetsReport({ status: 'SUBMITTED', limit: 100 }),
       getLeaveRequests(),
-      getTodayAttendance(),
+      canLoadTenantAttendance ? getTodayAttendance() : Promise.resolve(null),
       getMyAttendanceSnapshot(),
     ]);
     const errors: string[] = [];
     if (tasksResult.status === 'fulfilled') setTasks(tasksResult.value); else errors.push('tasks');
     if (timesheetsResult.status === 'fulfilled') setTimesheets(timesheetsResult.value.data ?? []); else errors.push('timesheets');
     if (leavesResult.status === 'fulfilled') setLeaveRequests(leavesResult.value); else errors.push('leave');
-    if (attendanceResult.status === 'fulfilled') setTodayAttendance(attendanceResult.value); else errors.push('attendance');
+    if (attendanceResult.status === 'fulfilled' && attendanceResult.value) setTodayAttendance(attendanceResult.value); else if (attendanceResult.status === 'rejected') errors.push('attendance');
     if (personalResult.status === 'fulfilled') setPersonalAttendance(personalResult.value);
     setError(errors.length ? `Some dashboard data could not be loaded: ${errors.join(', ')}.` : null);
     setLoading(false);
-  }, []);
+  }, [canLoadTenantAttendance]);
 
   useEffect(() => { void load(); }, [load]);
 

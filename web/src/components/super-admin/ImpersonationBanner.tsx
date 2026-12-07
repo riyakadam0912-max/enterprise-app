@@ -9,6 +9,7 @@ import {
   isSuperAdminSession,
   useAuthSession,
 } from '@/stores/auth-store';
+import { beginTenantContextExit } from '@/api/axiosClient';
 
 export default function ImpersonationBanner() {
   const router = useRouter();
@@ -25,11 +26,13 @@ export default function ImpersonationBanner() {
   const displayName = session.organizationName ?? `Organisation #${activeOrganizationId}`;
 
   const handleSwitchOrganization = () => {
+    beginTenantContextExit();
     clearActiveOrganization();
     router.push('/super-admin/organizations');
   };
 
   const handleReturnToConsole = () => {
+    beginTenantContextExit();
     clearActiveOrganization();
     router.replace('/super-admin/dashboard');
   };
