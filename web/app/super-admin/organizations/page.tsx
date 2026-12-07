@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Building2, CheckCircle2, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -229,6 +229,7 @@ export default function SuperAdminOrganizations() {
                   <td className="px-4 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <Button type="button" onClick={() => handleOpenOrganization(org.id)} className="bg-indigo-600 hover:bg-indigo-700">
+                        <Building2 className="mr-2 h-4 w-4" aria-hidden="true" />
                         Open
                       </Button>
                       <Button
