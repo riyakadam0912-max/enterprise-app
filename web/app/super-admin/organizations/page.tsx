@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, CheckCircle2, ChevronDown, ChevronRight, Pencil, Plus, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,20 +128,6 @@ export default function SuperAdminOrganizations() {
     }
   };
 
-  const handleStatusChange = async (organization: Organization, nextStatus: 'activate' | 'suspend') => {
-    setBusyOrgId(organization.id);
-    try {
-      await apiClient(`/organizations/${organization.id}/${nextStatus === 'activate' ? 'activate' : 'suspend'}`, { method: 'PATCH' });
-      await refreshOrganizations();
-      toast.success(`Organization ${nextStatus === 'activate' ? 'activated' : 'suspended'}`, `${organization.name} is now ${nextStatus === 'activate' ? 'active' : 'suspended'}.`);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unable to change organization status';
-      toast.error('Status update failed', message);
-    } finally {
-      setBusyOrgId(null);
-    }
-  };
-
   const handleDeleteOrganization = async () => {
     if (!activeOrg) return;
     setBusyOrgId(activeOrg.id);
@@ -243,18 +229,29 @@ export default function SuperAdminOrganizations() {
                   <td className="px-4 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <Button type="button" onClick={() => handleOpenOrganization(org.id)} className="bg-indigo-600 hover:bg-indigo-700">
-                        <Building2 className="mr-2 h-4 w-4" />
                         Open
                       </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => { setEditingOrg(org); setModalOpen(true); }}>
-                        <Pencil className="mr-2 h-4 w-4" />
-                        Edit
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Edit ${org.name}`}
+                        title="Edit organization"
+                        onClick={() => { setEditingOrg(org); setModalOpen(true); }}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
                       </Button>
-                      <Button type="button" variant="outline" size="sm" loading={busyOrgId === org.id} onClick={() => void handleStatusChange(org, org.status === 'ACTIVE' ? 'suspend' : 'activate')}>
-                        {org.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setActiveOrg(org)} className="text-rose-600 hover:bg-rose-50 hover:text-rose-700">
-                        Delete
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Delete ${org.name}`}
+                        title="Delete organization"
+                        loading={busyOrgId === org.id}
+                        onClick={() => setActiveOrg(org)}
+                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </div>
                   </td>
