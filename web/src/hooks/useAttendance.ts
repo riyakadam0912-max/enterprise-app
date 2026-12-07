@@ -48,6 +48,8 @@ function getFriendlyActionError(message: string) {
 }
 
 export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 'all') {
+  const auth = useAuthSession();
+  const organizationScopeKey = `${auth.user?.id}:${auth.organizationId}:${auth.activeBusinessUnitId}`;
   const [data, setData] = useState<AttendanceListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 
     }
 
     setLoading(true);
+    setData(null);
     return () => {
       clearTimeout(delay);
       cancelled = true;
@@ -106,6 +109,7 @@ export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 
     page,
     scope,
     status,
+    organizationScopeKey,
   ]);
 
   const refetch = useCallback(async () => {
@@ -141,6 +145,7 @@ export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 
     page,
     scope,
     status,
+    organizationScopeKey,
   ]);
 
   return { data, loading, error, refetch };
@@ -149,6 +154,7 @@ export function useAttendance(filters: AttendanceFilters, scope: 'all' | 'me' = 
 export function useTodayAttendance(date?: string) {
   const auth = useAuthSession();
   const enabled = Boolean(auth.user);
+  const organizationScopeKey = `${auth.user?.id}:${auth.organizationId}:${auth.activeBusinessUnitId}`;
   const [data, setData] = useState<TodayAttendanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +164,7 @@ export function useTodayAttendance(date?: string) {
     if (!silent) setLoading(true);
     setError(null);
     try {
+      if (!silent) setData(null);
       setData(await getTodayAttendance(date));
     } catch (err) {
       const message = err instanceof Error ? err.message : undefined;
@@ -165,7 +172,7 @@ export function useTodayAttendance(date?: string) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [date, enabled]);
+  }, [date, enabled, organizationScopeKey]);
 
   useEffect(() => {
     if (!enabled) return;

@@ -15,6 +15,7 @@ import { formatHoursDuration } from '@/lib/time-format';
 import { useAnalyticsSummary } from '@/hooks/useAnalyticsSummary';
 import { useAttendanceSummary, useTodayAttendance } from '@/hooks/useAttendance';
 import { useAuthSession } from '@/stores/auth-store';
+import { canLoadPersonalAttendance } from '@/utils/auth/personal-attendance';
 import TimesheetsReport from './dashboard/TimesheetsReport';
 import DashboardChartsSkeleton from './dashboard/DashboardChartsSkeleton';
 import CardSkeleton from './dashboard/CardSkeleton';
@@ -415,6 +416,8 @@ function WeeklyTimeCard({ tasks }: { tasks: Task[] }) {
 }
 
 function AdminDashboard({ session }: { session: Session }) {
+  const authSession = useAuthSession();
+  const personalAttendanceEnabled = canLoadPersonalAttendance(authSession);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -472,7 +475,7 @@ function AdminDashboard({ session }: { session: Session }) {
     void Promise.all([
       getTasks(),
       getTimesheetsReport({ status: 'SUBMITTED', limit: 100 }),
-      getMyAttendanceSnapshot().catch(() => null),
+      personalAttendanceEnabled ? getMyAttendanceSnapshot().catch(() => null) : Promise.resolve(null),
       apiClient<Array<{ id: number; name: string; role: string }>>('/users/assignable').catch(() => []),
     ]).then(([nextTasks, nextTimesheets, nextAttendance, nextUsers]) => {
       setTasks(nextTasks);
@@ -480,7 +483,7 @@ function AdminDashboard({ session }: { session: Session }) {
       setPersonalAttendance(nextAttendance);
       setAssignableUsers(nextUsers);
     }).catch(() => undefined);
-  }, []);
+  }, [personalAttendanceEnabled]);
 
   const actionableLeaves = useMemo(
     () => leaveRequests.filter((request) => isHr ? request.status === 'PENDING_HR' : request.status === 'PENDING_MANAGER' || request.status === 'PENDING_HR'),
