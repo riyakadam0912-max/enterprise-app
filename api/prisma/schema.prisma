@@ -76,8 +76,8 @@ model User {
   ownedDeals                   Deal[]                 @relation("DealOwner")
   submittedResignations        Resignation[]          @relation("ResignationSubmittedBy")
   reviewedResignations         Resignation[]          @relation("ResignationReviewedBy")
-  submittedEmployeeDocuments  EmployeeDocument[]     @relation("EmployeeDocumentSubmittedBy")
-  reviewedEmployeeDocuments   EmployeeDocument[]     @relation("EmployeeDocumentReviewedBy")
+  submittedEmployeeDocuments   EmployeeDocument[]     @relation("EmployeeDocumentSubmittedBy")
+  reviewedEmployeeDocuments    EmployeeDocument[]     @relation("EmployeeDocumentReviewedBy")
 
   @@index([organizationId])
   @@index([primaryBusinessUnitId])
@@ -231,6 +231,8 @@ model Organization {
   workflowNotifications        WorkflowNotification[]
   workflowSteps                WorkflowStep[]
   businessUnits                BusinessUnit[]
+  customerBusinessUnits        CustomerBusinessUnit[]
+  documentDispatches           DocumentDispatch[]
   holidays                     Holiday[]                     @relation("HolidayOrganization")
   familyHolidays               Holiday[]                     @relation("HolidayFamilyRoot")
   clientProfiles               ClientProfile[]
@@ -257,24 +259,42 @@ enum BusinessUnitStatus {
 }
 
 model BusinessUnit {
-  id             Int                 @id @default(autoincrement())
-  organizationId Int
-  parentId       Int?
-  name           String
-  code           String
-  description    String?
-  type           String?
-  status         BusinessUnitStatus  @default(ACTIVE)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parent         BusinessUnit?       @relation("BusinessUnitHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
-  children       BusinessUnit[]      @relation("BusinessUnitHierarchy")
-  users          User[]              @relation("UserPrimaryBusinessUnit")
-  employees      Employee[]          @relation("EmployeeBusinessUnit")
-  projects       Project[]           @relation("ProjectBusinessUnit")
-  tasks          Task[]              @relation("TaskBusinessUnit")
-  administrators BusinessUnitAdmin[]
+  id                     Int                    @id @default(autoincrement())
+  organizationId         Int
+  parentId               Int?
+  name                   String
+  code                   String
+  description            String?
+  legalName              String?
+  logoUrl                String?
+  gstin                  String?
+  pan                    String?
+  addressLines           String?
+  phone                  String?
+  website                String?
+  bankDetails            Json?
+  upiId                  String?
+  senderEmail            String?
+  senderName             String?
+  emailSignature         String?
+  defaultEmailMessage    String?
+  defaultWhatsappMessage String?
+  type                   String?
+  status                 BusinessUnitStatus     @default(ACTIVE)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  organization           Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent                 BusinessUnit?          @relation("BusinessUnitHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children               BusinessUnit[]         @relation("BusinessUnitHierarchy")
+  users                  User[]                 @relation("UserPrimaryBusinessUnit")
+  employees              Employee[]             @relation("EmployeeBusinessUnit")
+  projects               Project[]              @relation("ProjectBusinessUnit")
+  tasks                  Task[]                 @relation("TaskBusinessUnit")
+  administrators         BusinessUnitAdmin[]
+  customerAssignments    CustomerBusinessUnit[]
+  dispatches             DocumentDispatch[]
+  Invoice                Invoice[]
+  Quote                  Quote[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -541,48 +561,52 @@ model Holiday {
 }
 
 model Invoice {
-  id                 Int           @id @default(autoincrement())
-  invoiceNo          String        @unique
+  id                 Int                @id @default(autoincrement())
+  invoiceNo          String             @unique
   name               String?
-  totalAmount        Float         @default(0)
-  subtotal           Float         @default(0)
-  status             String        @default("DRAFT")
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  totalAmount        Float              @default(0)
+  subtotal           Float              @default(0)
+  status             String             @default("DRAFT")
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
   userId             Int
   customer           String?
   customerId         Int?
   customerAddress    String?
-  discount           Float         @default(0)
-  discountType       String        @default("AMOUNT")
-  discountRate       Float         @default(0)
+  discount           Float              @default(0)
+  discountType       String             @default("AMOUNT")
+  discountRate       Float              @default(0)
   dueDate            DateTime?
   issueDate          DateTime?
   notes              String?
   termsAndConditions String?
-  templateKey        String        @default("minimal")
-  adjustmentAmount   Float         @default(0)
-  adjustmentType     String        @default("AMOUNT")
-  adjustmentRate     Float         @default(0)
-  tdsEnabled         Boolean       @default(false)
-  tdsRate            Float         @default(0)
-  tdsAmount          Float         @default(0)
-  tcsEnabled         Boolean       @default(false)
-  tcsRate            Float         @default(0)
-  tcsAmount          Float         @default(0)
+  templateKey        String             @default("minimal")
+  adjustmentAmount   Float              @default(0)
+  adjustmentType     String             @default("AMOUNT")
+  adjustmentRate     Float              @default(0)
+  tdsEnabled         Boolean            @default(false)
+  tdsRate            Float              @default(0)
+  tdsAmount          Float              @default(0)
+  tcsEnabled         Boolean            @default(false)
+  tcsRate            Float              @default(0)
+  tcsAmount          Float              @default(0)
   paymentMethod      String?
-  taxAmount          Float         @default(0)
+  taxAmount          Float              @default(0)
   deletedAt          DateTime?
   clientEmail        String?
   organizationId     Int
-  organization       Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user               User          @relation(fields: [userId], references: [id])
-  customerRecord     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user               User               @relation(fields: [userId], references: [id])
+  customerRecord     Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items              InvoiceItem[]
   payments           Payment[]
+  businessUnitId     Int?
+  businessUnit       BusinessUnit?      @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
+  publicLink         InvoicePublicLink?
 
   @@index([organizationId])
   @@index([customerId])
+  @@index([organizationId, businessUnitId])
 }
 
 model InvoiceItem {
@@ -1386,30 +1410,31 @@ model Contact {
 }
 
 model Customer {
-  id                 Int             @id @default(autoincrement())
-  organizationId     Int
-  customerName       String
-  shortName          String?
-  customerType       CustomerType    @default(BUSINESS)
-  addressLine1       String?
-  addressLine2       String?
-  city               String?
-  state              String?
-  country            String?
-  zipCode            String?
-  webAddress         String?
-  email              String?
-  phoneNumber        String?
-  status             String          @default("ACTIVE")
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
-  deletedAt          DateTime?
-  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  projects           Project[]
-  convertedFromLeads Lead[]          @relation("LeadConvertedCustomer")
-  clientProfiles     ClientProfile[]
-  quotes             Quote[]
-  invoices           Invoice[]
+  id                      Int                    @id @default(autoincrement())
+  organizationId          Int
+  customerName            String
+  shortName               String?
+  customerType            CustomerType           @default(BUSINESS)
+  addressLine1            String?
+  addressLine2            String?
+  city                    String?
+  state                   String?
+  country                 String?
+  zipCode                 String?
+  webAddress              String?
+  email                   String?
+  phoneNumber             String?
+  status                  String                 @default("ACTIVE")
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  deletedAt               DateTime?
+  organization            Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projects                Project[]
+  convertedFromLeads      Lead[]                 @relation("LeadConvertedCustomer")
+  clientProfiles          ClientProfile[]
+  quotes                  Quote[]
+  invoices                Invoice[]
+  businessUnitAssignments CustomerBusinessUnit[]
 
   @@index([organizationId])
   @@index([customerName])
@@ -1577,8 +1602,72 @@ model Quote {
   items              QuoteItem[]
   publicLink         QuotePublicLink?
   statusHistory      QuoteStatusHistory[]
+  businessUnitId     Int?
+  businessUnit       BusinessUnit?        @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([organizationId, businessUnitId])
+}
+
+model CustomerBusinessUnit {
+  customerId     Int
+  businessUnitId Int
+  organizationId Int
+  createdAt      DateTime     @default(now())
+  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  businessUnit   BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, businessUnitId])
+  @@index([organizationId, businessUnitId])
+}
+
+model InvoicePublicLink {
+  id             Int       @id @default(autoincrement())
+  invoiceId      Int       @unique
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  lastAccessedAt DateTime?
+  invoice        Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model DocumentDispatch {
+  id                Int          @id @default(autoincrement())
+  organizationId    Int
+  businessUnitId    Int
+  documentType      String
+  documentId        Int
+  documentHash      String
+  channel           String
+  status            String
+  needsApproval     Boolean
+  fromEmail         String?
+  toEmails          String[]
+  ccEmails          String[]
+  subject           String?
+  bodyText          String?
+  whatsappNumber    String?
+  whatsappText      String?
+  requestedById     Int
+  decidedById       Int?
+  decidedAt         DateTime?
+  rejectReason      String?
+  providerMessageId String?
+  errorMessage      String?
+  attempts          Int          @default(0)
+  sentAt            DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessUnit      BusinessUnit @relation(fields: [businessUnitId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([documentType, documentId])
+  @@index([businessUnitId, createdAt])
 }
 
 model QuotePublicLink {
@@ -1787,42 +1876,42 @@ model FileAttachment {
 }
 
 model File {
-  id              Int            @id @default(autoincrement())
-  originalName    String
-  storedName      String         @unique
-  mimeType        String
-  extension       String
-  size            Int
-  path            String
-  url             String
-  storageProvider String
-  uploadedBy      Int
-  module          String
-  entityType      String
-  entityId        Int
-  category        String
-  tags            String[]       @default([])
-  isPublic        Boolean        @default(false)
-  checksum        String?
-  version         Int            @default(1)
-  status          String         @default("ACTIVE")
-  familyId        String         @default(cuid())
-  parentFileId    Int?
-  thumbnailUrl    String?
-  previewUrl      String?
-  metadata        Json?
-  downloadCount   Int            @default(0)
-  previewCount    Int            @default(0)
-  lastAccessedAt  DateTime?
-  deletedAt       DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  organizationId  Int
-  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parentFile      File?          @relation("FileVersions", fields: [parentFileId], references: [id])
-  versions        File[]         @relation("FileVersions")
-  uploadedByUser  User           @relation("FileUploadedBy", fields: [uploadedBy], references: [id])
-  activities      FileActivity[]
+  id                Int                @id @default(autoincrement())
+  originalName      String
+  storedName        String             @unique
+  mimeType          String
+  extension         String
+  size              Int
+  path              String
+  url               String
+  storageProvider   String
+  uploadedBy        Int
+  module            String
+  entityType        String
+  entityId          Int
+  category          String
+  tags              String[]           @default([])
+  isPublic          Boolean            @default(false)
+  checksum          String?
+  version           Int                @default(1)
+  status            String             @default("ACTIVE")
+  familyId          String             @default(cuid())
+  parentFileId      Int?
+  thumbnailUrl      String?
+  previewUrl        String?
+  metadata          Json?
+  downloadCount     Int                @default(0)
+  previewCount      Int                @default(0)
+  lastAccessedAt    DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  organizationId    Int
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentFile        File?              @relation("FileVersions", fields: [parentFileId], references: [id])
+  versions          File[]             @relation("FileVersions")
+  uploadedByUser    User               @relation("FileUploadedBy", fields: [uploadedBy], references: [id])
+  activities        FileActivity[]
   employeeDocuments EmployeeDocument[]
 
   @@index([entityType, entityId])
