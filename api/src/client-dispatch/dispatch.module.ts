@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { PrismaModule } from '../prisma/prisma.module';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { DispatchController } from './dispatch.controller';
+import { DispatchService } from './dispatch.service';
+import { DispatchPolicy } from './policy/dispatch-policy.service';
+import { SenderResolver } from './sender-resolver.service';
+import { DocumentHasher } from './document-hasher.service';
+import { GmailModule } from './gmail/gmail.module';
+
+@Module({
+  imports: [PrismaModule, AuditLogsModule, GmailModule],
+  controllers: [DispatchController],
+  providers: [DispatchService, DispatchPolicy, SenderResolver, DocumentHasher],
+  exports: [DispatchService],
+})
+export class DispatchModule {}

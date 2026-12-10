@@ -7,6 +7,7 @@ import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { ConfigModule } from '@nestjs/config';
 import { FileManagementModule } from '../file-management/file-management.module';
 import { BusinessUnitsModule } from '../business-units/business-units.module';
+import { DispatchModule } from '../client-dispatch/dispatch.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { BusinessUnitsModule } from '../business-units/business-units.module';
     ConfigModule,
     FileManagementModule,
     BusinessUnitsModule,
+    DispatchModule,
   ],
   controllers: [InvoicesController],
   providers: [InvoicesService],

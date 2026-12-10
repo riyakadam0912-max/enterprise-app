@@ -1,5 +1,6 @@
 import {
   Controller,
+  BadRequestException,
   Get,
   Post,
   Body,
@@ -22,6 +23,8 @@ import { InvoicesService } from './invoices.service';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { SendInvoiceDto } from './dto/send-invoice.dto';
+import { DispatchService } from '../client-dispatch/dispatch.service';
+import { DispatchDocumentType } from '../client-dispatch/dispatch.dto';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -35,9 +38,12 @@ import type { AuthenticatedRequest } from '../common/types/request';
 @ApiBearerAuth()
 @Controller('invoices')
 export class InvoicesController {
-  constructor(private readonly invoicesService: InvoicesService) {}
+  constructor(
+    private readonly invoicesService: InvoicesService,
+    private readonly dispatchService: DispatchService,
+  ) {}
 
-  @Roles(Role.ADMIN, Role.SUPER_ADMIN)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
   @ApiOperation({ summary: 'POST /' })
   @ApiResponse({ status: 201, description: 'POST request successful.' })
   @ApiResponse({ status: 400, description: 'Bad request.' })
@@ -151,7 +157,17 @@ export class InvoicesController {
     @Body() dto: SendInvoiceDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.invoicesService.sendInvoice(id, dto, req.user);
+    if (!dto.to) throw new BadRequestException('Recipient email is required');
+    return this.dispatchService.sendEmail(
+      {
+        type: DispatchDocumentType.INVOICE,
+        id,
+        to: dto.to,
+        subject: dto.subject,
+        message: dto.message,
+      },
+      req.user,
+    );
   }
 
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)

@@ -16,4 +16,7 @@
 ## Step 05
 1. In production, fill each unit's legal name, logo, address, GSTIN, bank/UPI details, sender mailbox, and default messages. Pass when a generated invoice/quote shows the unit identity and payment details, and the sender mailbox is one of the approved Gmail senders.
 
+## Step 06
+1. Send one real invoice from each configured unit to a test client address. Pass when the From mailbox matches the unit resolution rule, the PDF attachment and public link are present, and the message appears in the correct Gmail Sent folder.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.

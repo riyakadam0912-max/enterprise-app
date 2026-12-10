@@ -30,13 +30,18 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../common/types/request';
 import { SendQuoteDto } from './dto/send-quote.dto';
+import { DispatchService } from '../client-dispatch/dispatch.service';
+import { DispatchDocumentType } from '../client-dispatch/dispatch.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiTags('CRM - Quotes')
 @ApiBearerAuth()
 @Controller('quotes')
 export class QuotesController {
-  constructor(private readonly quotesService: QuotesService) {}
+  constructor(
+    private readonly quotesService: QuotesService,
+    private readonly dispatchService: DispatchService,
+  ) {}
   @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
   @ApiOperation({ summary: 'POST /' })
   @ApiResponse({ status: 201, description: 'POST request successful.' })
@@ -92,11 +97,14 @@ export class QuotesController {
     @Body() dto: SendQuoteDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.quotesService.sendByEmail(
-      id,
-      dto.recipient,
-      dto.subject,
-      dto.message,
+    return this.dispatchService.sendEmail(
+      {
+        type: DispatchDocumentType.QUOTE,
+        id,
+        to: dto.recipient,
+        subject: dto.subject,
+        message: dto.message,
+      },
       req.user,
     );
   }

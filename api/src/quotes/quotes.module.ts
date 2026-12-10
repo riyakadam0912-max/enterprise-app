@@ -7,6 +7,7 @@ import { PublicQuotesService } from './public-quotes.service';
 import { MailModule } from '../mail/mail.module';
 import { FileManagementModule } from '../file-management/file-management.module';
 import { BusinessUnitsModule } from '../business-units/business-units.module';
+import { DispatchModule } from '../client-dispatch/dispatch.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { BusinessUnitsModule } from '../business-units/business-units.module';
     MailModule,
     FileManagementModule,
     BusinessUnitsModule,
+    DispatchModule,
   ],
   controllers: [QuotesController, PublicQuotesController],
   providers: [QuotesService, PublicQuotesService],
