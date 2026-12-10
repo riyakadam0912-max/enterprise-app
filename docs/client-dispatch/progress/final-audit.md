@@ -22,11 +22,11 @@ Reviewed against [REVIEW-CHECKLIST.md](../REVIEW-CHECKLIST.md), PLAN §2 and PLA
 
 | Severity | Finding | Disposition |
 |---|---|---|
-| major (repository baseline) | API lint has 257 existing repository-wide errors. Web lint is now error-free but retains three pre-existing hook warnings. | The web error and the feature-local unused import were fixed; API lint cleanup remains outside Client Dispatch scope and is still a release-quality blocker until resolved or formally waived. |
+| major (test baseline) | The full API e2e run timed out in one existing organization-users test; its isolated rerun passed. Web lint is error-free but retains three pre-existing hook warnings. | API lint is now clean after the separate formatting commit. The full-suite timeout remains a release-quality blocker until the suite is stable. |
 | human check | Workspace delegation, Vercel configuration, production backup/deploy, real inboxes and phones cannot be verified safely here. | Listed with exact pass criteria in `human-checks.md`; none is marked passed. |
 
 ## Verdict
 
-The Client Dispatch feature checks and sanitized build are complete, but the repository-wide lint baseline prevents a clean release gate. Do not deploy until the lint findings are either fixed in a separately scoped cleanup or formally waived by the project owner.
+The Client Dispatch feature checks and sanitized build are complete, and API lint is clean. Do not deploy until the full API e2e suite completes without the organization-users timeout and the listed human checks are performed.
 
 NOT READY
