@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo } from "react";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Download, Pencil } from "lucide-react";
+import { ArrowLeft, Download, MessageCircle, Pencil } from "lucide-react";
+import { shareDocumentOnWhatsApp } from "@/lib/shareDocumentOnWhatsApp";
 import { useStableNow } from "@/hooks/useStableNow";
 import {
   downloadInvoicePdf,
@@ -127,6 +128,20 @@ export default function InvoiceDetailPage() {
     }
   }
 
+  async function handleWhatsAppShare() {
+    if (!invoice) return;
+    try {
+      await shareDocumentOnWhatsApp({
+        pdfUrl: `/api/invoices/${invoice.id}/pdf`,
+        filename: `${invoice.invoiceNo}.pdf`,
+        phone: invoice.customerRecord?.phoneNumber,
+        message: `Hello ${invoice.customer ?? 'there'}, your invoice ${invoice.invoiceNo} is ready.`,
+      });
+    } catch (shareError) {
+      setPdfError(shareError instanceof Error ? shareError.message : "Unable to share invoice.");
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-6xl space-y-7 px-4 py-6 sm:px-6 lg:px-8 lg:py-9">
       <section className="border-b border-slate-200 pb-6">
@@ -173,6 +188,15 @@ export default function InvoiceDetailPage() {
               className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50"
             >
               <Download size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleWhatsAppShare}
+              aria-label="Share invoice on WhatsApp"
+              title="Share invoice on WhatsApp"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-emerald-700 transition-colors hover:bg-emerald-50"
+            >
+              <MessageCircle size={16} />
             </button>
           </div>
         </div>

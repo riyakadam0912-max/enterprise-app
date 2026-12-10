@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Building2, CalendarDays, Download, FileText, Mail, MessageCircle, Pencil, Send, Trash2 } from 'lucide-react';
 import { useQuote, useUpdateQuote, useDeleteQuote, useConvertQuoteToInvoice } from '@/hooks/useQuotes';
 import { createQuotePublicLink, downloadQuotePdf, sendQuoteEmail } from '@/api/quotesApi';
+import { shareDocumentOnWhatsApp } from '@/lib/shareDocumentOnWhatsApp';
 //import { Quote } from '@/api/quotesApi';
 import {
   QUOTE_STATUS_STYLES,
@@ -116,9 +117,13 @@ export default function QuoteDetailPage() {
     try {
       const { publicQuoteUrl } = await createQuotePublicLink(id);
       const message = `Hello ${quote.customer?.customerName ?? 'there'},\n\nYour quote Q-${quote.id} for ${formatInr(quote.total)} is ready.\n\nView and respond to your quote:\n${publicQuoteUrl}`;
-      const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
-      const popup = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-      setShareMessage(popup ? 'WhatsApp share opened with a secure quote link.' : 'Your browser blocked the WhatsApp window. Please allow popups and try again.');
+      await shareDocumentOnWhatsApp({
+        pdfUrl: `/api/quotes/${id}/pdf`,
+        filename: `quote-${id}.pdf`,
+        message,
+        phone: quote.customer?.phoneNumber,
+      });
+      setShareMessage('WhatsApp share prepared with the quote PDF.');
       router.refresh();
     } catch (cause) {
       setShareMessage(cause instanceof Error ? cause.message : 'Unable to create a public quote link.');

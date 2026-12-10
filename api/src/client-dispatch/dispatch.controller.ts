@@ -48,6 +48,11 @@ export class DispatchController {
     return this.dispatch.cancel(Number(id), req.user);
   }
 
+  @Post(':id/whatsapp-opened')
+  whatsappOpened(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.dispatch.whatsappOpened(Number(id), req.user);
+  }
+
   @Get()
   history(
     @Query('type') type: DispatchDocumentType,

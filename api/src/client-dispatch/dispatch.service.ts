@@ -19,6 +19,13 @@ import { buildQuotePdfBuffer } from '../quotes/quote-pdf.utils';
 import { CreateDispatchDto, DispatchDocumentType } from './dispatch.dto';
 import { Role } from '../common/enums/role.enum';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  createPublicQuoteToken,
+  publicQuoteExpiry,
+  publicQuoteUrl,
+  hashPublicQuoteToken,
+} from '../quotes/quote-public-token.utils';
+import { normalisePhone, whatsappUrl } from './phone.utils';
 
 @Injectable()
 export class DispatchService {
@@ -81,6 +88,14 @@ export class DispatchService {
     const resolution = await this.resolver.resolve(doc, user);
     const recipient =
       doc.clientEmail ?? doc.customer?.email ?? doc.customerRecord?.email ?? '';
+    const phone = doc.customerRecord?.phoneNumber ?? doc.customer?.phoneNumber;
+    const whatsappText = `Hello ${doc.customer ?? doc.customer?.customerName ?? 'there'}, your ${type.toLowerCase()} is ready.`;
+    let whatsappNumber: string | undefined;
+    let waUrl: string | undefined;
+    if (phone && !resolution.needsApproval) {
+      whatsappNumber = normalisePhone(phone);
+      waUrl = whatsappUrl(whatsappNumber, whatsappText);
+    }
     return {
       type,
       id,
@@ -88,6 +103,9 @@ export class DispatchService {
       needsApproval: resolution.needsApproval,
       reason: resolution.reason,
       recipients: recipient ? [recipient] : [],
+      whatsappNumber,
+      whatsappText: resolution.needsApproval ? undefined : whatsappText,
+      waUrl,
     };
   }
 
@@ -525,5 +543,103 @@ export class DispatchService {
       });
       throw error;
     }
+  }
+
+  async createInvoicePublicLink(id: number, user: AuthUser) {
+    const doc = await this.document(DispatchDocumentType.INVOICE, id, user);
+    const token = createPublicQuoteToken();
+    const expiresAt = publicQuoteExpiry(
+      doc.dueDate ?? new Date(Date.now() + 30 * 86400000),
+    );
+    await this.prisma.invoicePublicLink.upsert({
+      where: { invoiceId: id },
+      create: { invoiceId: id, tokenHash: token.tokenHash, expiresAt },
+      update: {
+        tokenHash: token.tokenHash,
+        expiresAt,
+        revokedAt: null,
+        lastAccessedAt: null,
+      },
+    });
+    return { url: publicQuoteUrl(token.token), expiresAt };
+  }
+
+  async publicInvoice(token: string) {
+    const link = await this.prisma.invoicePublicLink.findUnique({
+      where: { tokenHash: hashPublicQuoteToken(token) },
+      include: {
+        invoice: {
+          include: {
+            customerRecord: true,
+            items: true,
+            organization: {
+              select: { name: true, logoUrl: true, currency: true },
+            },
+          },
+        },
+      },
+    });
+    if (!link || link.revokedAt)
+      throw new NotFoundException('Public invoice link not found');
+    if (link.expiresAt <= new Date())
+      throw new ConflictException('This invoice link has expired');
+    await this.prisma.invoicePublicLink.update({
+      where: { id: link.id },
+      data: { lastAccessedAt: new Date() },
+    });
+    return {
+      ...link.invoice,
+      publicLink: { expiresAt: link.expiresAt, lastAccessedAt: new Date() },
+    };
+  }
+
+  async publicInvoicePdf(token: string) {
+    const invoice = await this.publicInvoice(token);
+    return buildInvoicePdfBuffer({
+      invoiceNo: invoice.invoiceNo,
+      customer:
+        invoice.customer ?? invoice.customerRecord?.customerName ?? 'Customer',
+      issueDate: String(invoice.issueDate ?? '').slice(0, 10),
+      dueDate: String(invoice.dueDate ?? '').slice(0, 10),
+      subtotal: String(invoice.subtotal ?? 0),
+      discount: String(invoice.discount ?? 0),
+      tax: String(invoice.taxAmount ?? 0),
+      totalAmount: String(invoice.totalAmount ?? 0),
+      companyName: invoice.organization?.name ?? 'Enterprise ERP',
+      items: invoice.items.map((item: any) => ({
+        name: item.name,
+        description: item.description,
+        unit: item.unit,
+        quantity: item.quantity,
+        price: item.price,
+        total: Math.max(0, item.quantity * item.price - item.discountAmount),
+      })),
+    });
+  }
+
+  async whatsappOpened(id: number, user: AuthUser) {
+    const doc = await this.document(DispatchDocumentType.INVOICE, id, user);
+    if (doc.businessUnitId == null)
+      throw new BadRequestException('The document has no business unit');
+    return this.prisma.documentDispatch.create({
+      data: {
+        organizationId: user.organizationId!,
+        businessUnitId: doc.businessUnitId,
+        documentType: 'INVOICE',
+        documentId: id,
+        documentHash: this.hasher.hash(
+          this.hashable(DispatchDocumentType.INVOICE, doc),
+        ),
+        channel: 'WHATSAPP',
+        status: 'WHATSAPP_OPENED',
+        needsApproval: false,
+        fromEmail: null,
+        toEmails: [],
+        ccEmails: [],
+        subject: null,
+        bodyText: null,
+        requestedById: user.userId,
+      },
+    });
   }
 }

@@ -22,4 +22,7 @@
 ## Step 07
 1. As a unit admin, request a shared-customer send; as a group admin, approve it after verifying the stored subject/body/PDF. Pass when the requester receives the exact stored content from `edadmin@ekdrishti.com`, and editing the document before approval cancels the request.
 
+## Step 08
+1. On an Android phone and an iPhone, share an invoice PDF to WhatsApp and confirm it arrives as a PDF; on desktop, confirm the download-and-drag flow. Pass when the client number is prefilled, the PDF is attached on supported phones, and desktop opens WhatsApp with the downloaded PDF available.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.

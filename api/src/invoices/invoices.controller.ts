@@ -170,6 +170,15 @@ export class InvoicesController {
     );
   }
 
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
+  @Post(':id/public-link')
+  createPublicLink(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.dispatchService.createInvoicePublicLink(id, req.user);
+  }
+
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'DELETE :id' })
   @ApiResponse({ status: 200, description: 'DELETE request successful.' })
