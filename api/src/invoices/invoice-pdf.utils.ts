@@ -17,6 +17,7 @@ export type InvoicePdfContext = {
   totalAmount: string;
   companyName: string;
   companyAddress?: string | null;
+  gstin?: string | null;
   items?: Array<{
     name: string;
     description?: string | null;
@@ -27,6 +28,8 @@ export type InvoicePdfContext = {
   }>;
   notes?: string | null;
   paymentInstructions?: string | null;
+  bankDetails?: Record<string, unknown> | null;
+  upiId?: string | null;
   terms?: string | null;
 };
 
@@ -64,6 +67,13 @@ export async function buildInvoicePdfBuffer(
         .font('Helvetica')
         .fontSize(7.5)
         .text(context.companyAddress, brandX, 56, { width: 280 });
+    }
+    if (context.gstin) {
+      doc
+        .fillColor('#64717A')
+        .font('Helvetica')
+        .fontSize(7)
+        .text(`GSTIN: ${context.gstin}`, brandX, 67, { width: 280 });
     }
     doc
       .fillColor('#315B50')
@@ -253,9 +263,21 @@ export async function buildInvoicePdfBuffer(
       });
     y += 32;
 
+    const bankText = context.bankDetails
+      ? Object.entries(context.bankDetails)
+          .filter(([, value]) => value != null && String(value).trim())
+          .map(([key, value]) => `${key}: ${String(value)}`)
+          .concat(context.upiId ? [`UPI: ${context.upiId}`] : [])
+          .join(' · ')
+      : context.upiId
+        ? `UPI: ${context.upiId}`
+        : undefined;
     for (const [label, value] of [
       ['TERMS & CONDITIONS', context.terms],
-      ['PAYMENT INSTRUCTIONS', context.paymentInstructions],
+      [
+        'PAYMENT INSTRUCTIONS',
+        [context.paymentInstructions, bankText].filter(Boolean).join(' · '),
+      ],
       ['NOTES', context.notes],
     ] as const) {
       if (!value?.trim()) continue;

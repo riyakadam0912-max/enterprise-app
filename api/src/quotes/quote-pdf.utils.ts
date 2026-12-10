@@ -12,6 +12,7 @@ export type QuotePdfContext = {
   customerAddress?: string | null;
   companyName: string;
   companyAddress?: string | null;
+  gstin?: string | null;
   items: Array<{
     name: string;
     unit?: string | null;
@@ -95,6 +96,13 @@ function drawHeader(
       .font('Helvetica')
       .fontSize(7.5)
       .text(context.companyAddress, brandX, 56, { width: 280 });
+  }
+  if (context.gstin) {
+    doc
+      .fillColor(style.muted)
+      .font('Helvetica')
+      .fontSize(7)
+      .text(`GSTIN: ${context.gstin}`, brandX, 67, { width: 280 });
   }
   doc
     .fillColor(style.accent)

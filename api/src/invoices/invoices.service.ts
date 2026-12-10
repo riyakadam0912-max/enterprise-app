@@ -42,6 +42,7 @@ const includeRelations = {
   payments: {
     orderBy: { createdAt: 'desc' as const },
   },
+  businessUnit: { include: { parent: true } },
 } satisfies Prisma.InvoiceInclude;
 
 function parseNotes(notes?: string | null) {
@@ -575,6 +576,10 @@ export class InvoicesService {
       typeof invoiceUser?.name === 'string'
         ? invoiceUser.name
         : 'Accounts Team';
+    const companyName =
+      dto.companyName?.trim() ||
+      invoice.businessUnit?.legalName ||
+      'Enterprise ERP';
     const defaultLetter = [
       'Dear {{CustomerName}},',
       '',
@@ -599,7 +604,7 @@ export class InvoicesService {
         InvoiceNumber: invoice.invoiceNo,
         TotalAmount: totalAmountText,
         DueDate: dueDateText,
-        CompanyName: dto.companyName?.trim() || 'Northstar Labs',
+        CompanyName: companyName,
       },
     );
 
@@ -608,7 +613,7 @@ export class InvoicesService {
         <div style="max-width: 760px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px;">
             <div>
-              <div style="font-size: 24px; font-weight: 700; color: #0f172a;">${dto.companyName?.trim() || 'Northstar Labs'}</div>
+              <div style="font-size: 24px; font-weight: 700; color: #0f172a;">${companyName}</div>
               <div style="font-size: 13px; color: #475569; margin-top: 4px;">Professional Invoicing • Accounts Receivable</div>
             </div>
             <div style="text-align: right; font-size: 13px; color: #475569;">
@@ -760,25 +765,38 @@ export class InvoicesService {
       tcs: invoice.tcsEnabled ? formatAmount(invoice.tcsAmount) : undefined,
       totalAmount: formatAmount(invoice.totalAmount),
       companyName:
+        invoice.businessUnit?.legalName ??
+        invoice.businessUnit?.parent?.legalName ??
         organization?.name ??
         this.configService.get<string>('COMPANY_NAME') ??
         'Enterprise ERP',
-      companyAddress: organization
-        ? [
-            organization.address,
-            organization.city,
-            organization.state,
-            organization.postalCode,
-            organization.country,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : undefined,
+      companyAddress:
+        invoice.businessUnit?.addressLines ??
+        invoice.businessUnit?.parent?.addressLines ??
+        (organization
+          ? [
+              organization.address,
+              organization.city,
+              organization.state,
+              organization.postalCode,
+              organization.country,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : undefined),
+      gstin: invoice.businessUnit?.gstin ?? null,
       logo:
         (await this.fileManagementService.getOrganizationLogoBuffer(
           invoice.organizationId,
-          organization?.logoUrl,
-        )) ?? (await loadPdfLogo(organization?.logoUrl)),
+          invoice.businessUnit?.logoUrl ??
+            invoice.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )) ??
+        (await loadPdfLogo(
+          invoice.businessUnit?.logoUrl ??
+            invoice.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )),
       items: invoice.items?.length
         ? invoice.items.map((item) => ({
             name: item.name,
@@ -816,6 +834,14 @@ export class InvoicesService {
       paymentInstructions: invoice.paymentMethod
         ? `Payment method: ${invoice.paymentMethod}`
         : undefined,
+      bankDetails:
+        (invoice.businessUnit?.bankDetails as Record<string, unknown> | null) ??
+        (invoice.businessUnit?.parent?.bankDetails as Record<
+          string,
+          unknown
+        > | null) ??
+        null,
+      upiId: invoice.businessUnit?.upiId ?? invoice.businessUnit?.parent?.upiId,
     });
   }
 

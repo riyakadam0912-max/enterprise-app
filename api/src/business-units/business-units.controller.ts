@@ -21,6 +21,7 @@ import { BusinessUnitsService } from './business-units.service';
 import { CreateBusinessUnitDto } from './dto/create-business-unit.dto';
 import { UpdateBusinessUnitDto } from './dto/update-business-unit.dto';
 import { SwitchBusinessUnitDto } from './dto/switch-business-unit.dto';
+import { BusinessUnitProfileDto } from './dto/business-unit-profile.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiTags('System - Business Units')
@@ -203,6 +204,37 @@ export class BusinessUnitsController {
       );
     }
     return this.businessUnitsService.update(id, organizationId, dto, req.user);
+  }
+
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Get('business-units/:id/profile')
+  getProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const organizationId = req.organizationId ?? req.user.organizationId;
+    if (organizationId == null)
+      throw new ForbiddenException('Select an organization first');
+    return this.businessUnitsService.getProfile(id, organizationId, req.user);
+  }
+
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Patch('business-units/:id/profile')
+  @ApiBody({ type: BusinessUnitProfileDto })
+  updateProfile(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: BusinessUnitProfileDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const organizationId = req.organizationId ?? req.user.organizationId;
+    if (organizationId == null)
+      throw new ForbiddenException('Select an organization first');
+    return this.businessUnitsService.updateProfile(
+      id,
+      organizationId,
+      dto,
+      req.user,
+    );
   }
 
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.HR, Role.MANAGER, Role.EMPLOYEE)

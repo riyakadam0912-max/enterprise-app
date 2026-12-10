@@ -13,4 +13,7 @@
 ## Step 04
 1. As a group admin in production, open the finance assignment screen and assign every existing customer, quote, and invoice. Pass when all three counts reach zero and the invoice/quote list banners disappear.
 
+## Step 05
+1. In production, fill each unit's legal name, logo, address, GSTIN, bank/UPI details, sender mailbox, and default messages. Pass when a generated invoice/quote shows the unit identity and payment details, and the sender mailbox is one of the approved Gmail senders.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.

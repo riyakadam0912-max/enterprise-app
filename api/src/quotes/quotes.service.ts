@@ -36,6 +36,7 @@ const includeRelations = {
   customer: true,
   items: true,
   statusHistory: { orderBy: { createdAt: 'asc' as const } },
+  businessUnit: { include: { parent: true } },
 };
 
 @Injectable()
@@ -596,23 +597,38 @@ export class QuotesService {
       validTill: quote.validTill.toISOString().slice(0, 10),
       customer: customerName,
       customerAddress,
-      companyName: organization?.name ?? 'Enterprise ERP',
-      companyAddress: organization
-        ? [
-            organization.address,
-            organization.city,
-            organization.state,
-            organization.postalCode,
-            organization.country,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : undefined,
+      companyName:
+        quote.businessUnit?.legalName ??
+        quote.businessUnit?.parent?.legalName ??
+        organization?.name ??
+        'Enterprise ERP',
+      companyAddress:
+        quote.businessUnit?.addressLines ??
+        quote.businessUnit?.parent?.addressLines ??
+        (organization
+          ? [
+              organization.address,
+              organization.city,
+              organization.state,
+              organization.postalCode,
+              organization.country,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : undefined),
+      gstin: quote.businessUnit?.gstin ?? null,
       logo:
         (await this.fileManagementService?.getOrganizationLogoBuffer(
           quote.organizationId,
-          organization?.logoUrl,
-        )) ?? (await loadPdfLogo(organization?.logoUrl)),
+          quote.businessUnit?.logoUrl ??
+            quote.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )) ??
+        (await loadPdfLogo(
+          quote.businessUnit?.logoUrl ??
+            quote.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )),
       items: quote.items.map((item) => ({
         name: item.name,
         unit: item.unit,

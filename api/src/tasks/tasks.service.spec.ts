@@ -555,14 +555,18 @@ describe('TasksService', () => {
         new Date('2099-01-15T12:00:00.000Z'),
       );
 
-      expect(getPrismaDelegate(mockPrisma, 'task').findFirst).toHaveBeenCalledWith(
+      expect(
+        getPrismaDelegate(mockPrisma, 'task').findFirst,
+      ).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             shootDate: { lte: new Date('2099-01-15T00:00:00.000Z') },
             AND: expect.arrayContaining([
               expect.objectContaining({
                 OR: [
-                  { shootEndDate: { gte: new Date('2099-01-15T00:00:00.000Z') } },
+                  {
+                    shootEndDate: { gte: new Date('2099-01-15T00:00:00.000Z') },
+                  },
                   { shootEndDate: null },
                 ],
               }),
@@ -585,37 +589,50 @@ describe('TasksService', () => {
     it.each([
       ['HOLIDAY', 'CORPORATE_HOLIDAY'],
       ['WEEKLY_OFF', 'WEEKLY_OFF'],
-    ])('marks an assigned shoot present on %s while preserving its calendar context', async (status, scheduledDayType) => {
-      getPrismaDelegate(mockPrisma, 'employee').findUnique.mockResolvedValueOnce({
-        organizationId: 1,
-        shiftId: 4,
-        organization: { timezone: 'UTC' },
-      });
-      getPrismaDelegate(mockPrisma, 'task').findFirst.mockResolvedValueOnce({ id: 91 });
-      getPrismaDelegate(mockPrisma, 'attendance').findUnique.mockResolvedValueOnce({
-        id: 32,
-        status,
-        isShootDay: false,
-        checkIn: null,
-        checkOut: null,
-      });
+    ])(
+      'marks an assigned shoot present on %s while preserving its calendar context',
+      async (status, scheduledDayType) => {
+        getPrismaDelegate(
+          mockPrisma,
+          'employee',
+        ).findUnique.mockResolvedValueOnce({
+          organizationId: 1,
+          shiftId: 4,
+          organization: { timezone: 'UTC' },
+        });
+        getPrismaDelegate(mockPrisma, 'task').findFirst.mockResolvedValueOnce({
+          id: 91,
+        });
+        getPrismaDelegate(
+          mockPrisma,
+          'attendance',
+        ).findUnique.mockResolvedValueOnce({
+          id: 32,
+          status,
+          isShootDay: false,
+          checkIn: null,
+          checkOut: null,
+        });
 
-      await (service as any).syncShootAttendance(
-        [117],
-        new Date('2026-11-22T00:00:00.000Z'),
-      );
+        await (service as any).syncShootAttendance(
+          [117],
+          new Date('2026-11-22T00:00:00.000Z'),
+        );
 
-      expect(getPrismaDelegate(mockPrisma, 'attendance').update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            status: 'PRESENT',
-            scheduledDayType,
-            attendanceSource: 'SHOOT_ASSIGNMENT',
-            creditedTaskId: 91,
+        expect(
+          getPrismaDelegate(mockPrisma, 'attendance').update,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              status: 'PRESENT',
+              scheduledDayType,
+              attendanceSource: 'SHOOT_ASSIGNMENT',
+              creditedTaskId: 91,
+            }),
           }),
-        }),
-      );
-    });
+        );
+      },
+    );
 
     it('creates a shoot without requiring an additional crew', async () => {
       const userDelegate = getPrismaDelegate(mockPrisma, 'user');
@@ -636,7 +653,7 @@ describe('TasksService', () => {
         {
           taskName: 'Solo studio shoot',
           taskType: 'SHOOT',
-          shootClientName: 'Northstar',
+          shootClientName: 'Acme Client',
           shootLocation: 'Studio A',
           shootDate: '2026-11-03',
           shootEndDate: '2026-11-03',
@@ -690,7 +707,7 @@ describe('TasksService', () => {
         {
           taskName: 'Studio shoot',
           taskType: 'SHOOT',
-          shootClientName: 'Northstar',
+          shootClientName: 'Acme Client',
           shootLocation: 'Studio A',
           shootDate: '2026-11-03',
           shootEndDate: '2026-11-03',
@@ -705,7 +722,7 @@ describe('TasksService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             taskType: 'SHOOT',
-            shootClientName: 'Northstar',
+            shootClientName: 'Acme Client',
             shootCrew: {
               create: [{ userId: 17 }, { userId: 18 }],
             },
