@@ -532,9 +532,7 @@ export class TasksService {
             update: {},
           });
         }
-        if (
-          attendance.status !== 'LEAVE'
-        ) {
+        if (attendance.status !== 'LEAVE') {
           const shouldCountAsPresent =
             shootDateIsDue &&
             [
@@ -544,9 +542,7 @@ export class TasksService {
               'NOT_SCHEDULED',
               'HOLIDAY',
               'WEEKLY_OFF',
-            ].includes(
-              attendance.status,
-            );
+            ].includes(attendance.status);
           const shouldScheduleAsUpcoming =
             !shootDateIsDue &&
             ['ABSENT', 'NOT_STARTED', 'NOT_SCHEDULED'].includes(
@@ -802,9 +798,7 @@ export class TasksService {
     const taskType = dto.taskType ?? 'GENERAL';
     if (
       taskType === 'SHOOT' &&
-      (!dto.shootDate ||
-        !dto.shootEndDate ||
-        dto.shootEndDate < dto.shootDate)
+      (!dto.shootDate || !dto.shootEndDate || dto.shootEndDate < dto.shootDate)
     ) {
       throw new BadRequestException(
         'Shoot tasks require a from date and to date',
@@ -892,7 +886,9 @@ export class TasksService {
           shootClientName: dto.shootClientName?.trim(),
           shootLocation: dto.shootLocation?.trim(),
           shootDate: this.shootDay(new Date(dto.shootDate!)),
-          shootEndDate: this.shootDay(new Date(dto.shootEndDate ?? dto.shootDate!)),
+          shootEndDate: this.shootDay(
+            new Date(dto.shootEndDate ?? dto.shootDate!),
+          ),
           shootReportingTime: dto.shootReportingTime?.trim(),
           shootEstimatedHours: dto.shootEstimatedHours,
           shootCrew: {
@@ -946,9 +942,7 @@ export class TasksService {
         ),
       ];
       const start = this.shootDay(new Date(dto.shootDate));
-      const end = this.shootDay(
-        new Date(dto.shootEndDate ?? dto.shootDate),
-      );
+      const end = this.shootDay(new Date(dto.shootEndDate ?? dto.shootDate));
       for (
         let date = new Date(start);
         date <= end;
@@ -1718,9 +1712,7 @@ export class TasksService {
       dto.shootEstimatedHours ?? existingTask.shootEstimatedHours;
     if (
       nextTaskType === 'SHOOT' &&
-      (!nextShootDate ||
-        !nextShootEndDate ||
-        nextShootEndDate < nextShootDate)
+      (!nextShootDate || !nextShootEndDate || nextShootEndDate < nextShootDate)
     ) {
       throw new BadRequestException(
         'Shoot tasks require a from date and to date',
@@ -2077,14 +2069,24 @@ export class TasksService {
     const affectedShootDates = new Set<string>();
     if (existingTask.shootDate) {
       const oldStart = this.shootDay(existingTask.shootDate);
-      const oldEnd = this.shootDay(existingTask.shootEndDate ?? existingTask.shootDate);
-      for (let date = new Date(oldStart); date <= oldEnd; date = new Date(date.getTime() + 24 * 60 * 60 * 1000)) {
+      const oldEnd = this.shootDay(
+        existingTask.shootEndDate ?? existingTask.shootDate,
+      );
+      for (
+        let date = new Date(oldStart);
+        date <= oldEnd;
+        date = new Date(date.getTime() + 24 * 60 * 60 * 1000)
+      ) {
         affectedShootDates.add(date.toISOString());
       }
     }
     if (nextShootDate) {
       const newEnd = nextShootEndDate ?? nextShootDate;
-      for (let date = new Date(nextShootDate); date <= newEnd; date = new Date(date.getTime() + 24 * 60 * 60 * 1000)) {
+      for (
+        let date = new Date(nextShootDate);
+        date <= newEnd;
+        date = new Date(date.getTime() + 24 * 60 * 60 * 1000)
+      ) {
         affectedShootDates.add(date.toISOString());
       }
     }

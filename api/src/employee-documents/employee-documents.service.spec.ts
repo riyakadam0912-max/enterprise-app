@@ -9,13 +9,14 @@ import { EmployeeDocumentsService } from './employee-documents.service';
 
 describe('EmployeeDocumentsService', () => {
   let service: EmployeeDocumentsService;
-  let findDocuments: jest.MockedFunction<
-    (...args: any[]) => Promise<never[]>
-  >;
+  let findDocuments: jest.MockedFunction<(...args: any[]) => Promise<never[]>>;
   let findEmployee: jest.MockedFunction<() => Promise<unknown>>;
   let employeesService: {
     findOne: jest.MockedFunction<
-      (id: number, user: AuthUser) => Promise<{ id: number; organizationId: number }>
+      (
+        id: number,
+        user: AuthUser,
+      ) => Promise<{ id: number; organizationId: number }>
     >;
   };
 
@@ -41,7 +42,10 @@ describe('EmployeeDocumentsService', () => {
     findEmployee = jest.fn() as jest.MockedFunction<() => Promise<unknown>>;
     employeesService = {
       findOne: jest.fn() as jest.MockedFunction<
-        (id: number, user: AuthUser) => Promise<{ id: number; organizationId: number }>
+        (
+          id: number,
+          user: AuthUser,
+        ) => Promise<{ id: number; organizationId: number }>
       >,
     };
     employeesService.findOne.mockResolvedValue({ id: 29, organizationId: 7 });
