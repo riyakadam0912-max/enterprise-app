@@ -10,4 +10,7 @@
 ## Step 03
 1. In production, verify Lalit and Shreya have `MANAGER` plus only their respective `BusinessUnitAdmin` rows, and Chinmay/edadmin have `ADMIN` or `SUPER_ADMIN`. Pass when unit admins cannot list or open another unit's records and group admins can.
 
+## Step 04
+1. As a group admin in production, open the finance assignment screen and assign every existing customer, quote, and invoice. Pass when all three counts reach zero and the invoice/quote list banners disappear.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.
