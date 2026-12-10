@@ -78,3 +78,7 @@ Added defensive notification normalization, one-shot auth bootstrap, single-flig
 **VERDICT: PASS.** No critical or major finding remains for Step 09.
 
 AUTO-GATE PASSED 2026-12-10
+
+## Post-gate web lint remediation
+
+The remaining web lint error in `CalendarPage.tsx` was fixed by deriving loading state from the active fetch key and updating it only from the asynchronous fetch lifecycle. This preserves the initial/loading behavior without a synchronous state update in the effect body. Verification: web typecheck passed, web lint now reports 0 errors and 3 pre-existing warnings, the sanitized Webpack build generated 112/112 pages, and the focused Playwright test passed.

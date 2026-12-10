@@ -120,34 +120,43 @@ export default function CalendarPage({ compact = false, weekOnly = false }: { co
   const [typeFilter, setTypeFilter] = useState<'ALL' | EventType>('ALL');
   const [filterOpen, setFilterOpen] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loadedFilter, setLoadedFilter] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canFilterPeople = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'HR'].includes(session?.role ?? '');
   const canRequestLeave = ['EMPLOYEE', 'MANAGER', 'ADMIN', 'HR'].includes(session?.role ?? '');
   const canSchedule = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'HR'].includes(session?.role ?? '');
+  const loadFilter = canFilterPeople ? 'with-people' : 'without-people';
+  const loading = loadedFilter !== loadFilter;
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null);
-    void Promise.allSettled([getTasks(), getLeaveRequests(), getEvents(), canFilterPeople ? getEmployees() : Promise.resolve([])]).then(([tasksResult, leaveResult, eventsResult, peopleResult]) => {
+    void (async () => {
+      await Promise.resolve();
       if (!active) return;
-      const failures = [tasksResult, leaveResult, eventsResult, peopleResult].filter((result) => result.status === 'rejected');
-      if (failures.length > 0) setError('Some calendar sources could not be loaded.');
-      let localMeetings: Meeting[] = [];
-      try { localMeetings = JSON.parse(window.localStorage.getItem('enterprise-calendar-meetings') ?? '[]') as Meeting[]; } catch { localMeetings = []; }
-      const tasks = tasksResult.status === 'fulfilled' ? tasksResult.value : [];
-      const leaveRequests = leaveResult.status === 'fulfilled' ? leaveResult.value : [];
-      const apiEvents = eventsResult.status === 'fulfilled' ? eventsResult.value : [];
-      const people = peopleResult.status === 'fulfilled' ? peopleResult.value : [];
-      const nextEvents = (tasks as Task[]).map(taskEvent).filter((event): event is CalendarEvent => Boolean(event));
-      nextEvents.push(...(leaveRequests as LeaveRequest[]).filter((request) => request.status === 'APPROVED').map(leaveEvent));
-      nextEvents.push(...(apiEvents as Event[]).map(apiEvent).filter((event): event is CalendarEvent => Boolean(event)));
-      nextEvents.push(...localMeetings.map(meetingEvent));
-      setEvents(nextEvents);
-      setEmployees((people as Array<{ id: number; name: string; role?: string }>).map((person) => ({ id: person.id, name: person.name, role: person.role })));
-    }).finally(() => { if (active) setLoading(false); });
+      setError(null);
+      try {
+        const [tasksResult, leaveResult, eventsResult, peopleResult] = await Promise.allSettled([getTasks(), getLeaveRequests(), getEvents(), canFilterPeople ? getEmployees() : Promise.resolve([])]);
+        if (!active) return;
+        const failures = [tasksResult, leaveResult, eventsResult, peopleResult].filter((result) => result.status === 'rejected');
+        if (failures.length > 0) setError('Some calendar sources could not be loaded.');
+        let localMeetings: Meeting[] = [];
+        try { localMeetings = JSON.parse(window.localStorage.getItem('enterprise-calendar-meetings') ?? '[]') as Meeting[]; } catch { localMeetings = []; }
+        const tasks = tasksResult.status === 'fulfilled' ? tasksResult.value : [];
+        const leaveRequests = leaveResult.status === 'fulfilled' ? leaveResult.value : [];
+        const apiEvents = eventsResult.status === 'fulfilled' ? eventsResult.value : [];
+        const people = peopleResult.status === 'fulfilled' ? peopleResult.value : [];
+        const nextEvents = (tasks as Task[]).map(taskEvent).filter((event): event is CalendarEvent => Boolean(event));
+        nextEvents.push(...(leaveRequests as LeaveRequest[]).filter((request) => request.status === 'APPROVED').map(leaveEvent));
+        nextEvents.push(...(apiEvents as Event[]).map(apiEvent).filter((event): event is CalendarEvent => Boolean(event)));
+        nextEvents.push(...localMeetings.map(meetingEvent));
+        setEvents(nextEvents);
+        setEmployees((people as Array<{ id: number; name: string; role?: string }>).map((person) => ({ id: person.id, name: person.name, role: person.role })));
+      } finally {
+        if (active) setLoadedFilter(loadFilter);
+      }
+    })();
     return () => { active = false; };
-  }, [canFilterPeople]);
+  }, [canFilterPeople, loadFilter]);
 
   const visibleEvents = useMemo(() => events.filter((event) => {
     if (typeFilter !== 'ALL' && event.type !== typeFilter) return false;

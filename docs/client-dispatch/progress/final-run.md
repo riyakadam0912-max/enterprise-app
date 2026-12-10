@@ -13,7 +13,7 @@ All external-provider checks used mocks or the local test configuration. No real
 | API typecheck | PASS | `npm --prefix api run typecheck` exited 0. |
 | API lint | FAIL — baseline | 271 repository-wide lint errors, overwhelmingly existing Prettier findings; the new dispatch e2e file was formatted and the Gmail module has no feature-specific lint finding. |
 | Web typecheck | PASS | `npm --prefix web run typecheck` exited 0. |
-| Web lint | FAIL — baseline | Existing `CalendarPage.tsx` set-state-in-effect error and three existing hook warnings; no dispatch-screen error was reported. |
+| Web lint | PASS with warnings | `npm --prefix web run lint`: 0 errors and 3 pre-existing hook warnings in DashboardPage/useAttendance. |
 | Sanitized web production build | PASS | `next build --webpack` in a sanitized temp copy: compiled, TypeScript passed, 112/112 static pages generated, dispatch routes present. |
 | Playwright Send-dialog test | PASS | Sanitized `node test/client-dispatch-ui.test.cjs`: 1 pass, 0 fail. |
 
