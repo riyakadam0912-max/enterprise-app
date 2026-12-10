@@ -18,6 +18,15 @@ import { clientEnv } from '@/config/env';
 
 type TransportMode = 'socket' | 'polling' | 'idle';
 
+const EMPTY_NOTIFICATION_META: NotificationPage['meta'] = {
+  page: 1,
+  limit: 20,
+  total: 0,
+  totalPages: 1,
+  hasNextPage: false,
+  hasPreviousPage: false,
+};
+
 export function useNotifications(options?: {
   enablePolling?: boolean;
   pollingIntervalMs?: number;
@@ -25,14 +34,7 @@ export function useNotifications(options?: {
   isActive?: boolean;
 }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [page, setPage] = useState<NotificationPage['meta']>({
-    page: 1,
-    limit: 20,
-    total: 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPreviousPage: false,
-  });
+  const [page, setPage] = useState<NotificationPage['meta']>(EMPTY_NOTIFICATION_META);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,13 +82,15 @@ export function useNotifications(options?: {
         getNotifications(query),
         getUnreadCount(),
       ]);
-      setNotifications(data.items);
-      setPage(data.meta);
-      setUnreadCount(countData.count);
-      if (data.items.length > 0) {
-        const latest = data.items.reduce(
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const meta = data?.meta ?? EMPTY_NOTIFICATION_META;
+      setNotifications(items);
+      setPage(meta);
+      setUnreadCount(countData?.count ?? 0);
+      if (items.length > 0) {
+        const latest = items.reduce(
           (max, it) => (it.id > max ? it.id : max),
-          data.items[0].id,
+          items[0].id,
         );
         lastSeenNotificationIdRef.current = latest;
       }
@@ -108,9 +112,10 @@ export function useNotifications(options?: {
       const shouldUseCounts = !isActiveRef.current;
       if (shouldUseCounts) {
         const counts = await getNotificationCounts();
-        setUnreadCount(counts.unreadCount);
+        const unreadCount = counts?.unreadCount ?? 0;
+        setUnreadCount(unreadCount);
         if (
-          counts.latestNotificationId !== null &&
+          counts?.latestNotificationId != null &&
           (lastSeenNotificationIdRef.current === null ||
             counts.latestNotificationId > lastSeenNotificationIdRef.current)
         ) {
@@ -135,16 +140,16 @@ export function useNotifications(options?: {
               maxId,
             );
           }
-          setUnreadCount(delta.unreadCount ?? counts.unreadCount);
+          setUnreadCount(delta?.unreadCount ?? unreadCount);
         }
-        if (counts.syncCursor) {
+        if (counts?.syncCursor) {
           lastSyncAtRef.current = counts.syncCursor;
         }
         return;
       }
 
       const delta = await getNotificationsLive(lastSyncAtRef.current);
-      if (delta.items && delta.items.length > 0) {
+      if (delta?.items && delta.items.length > 0) {
         setNotifications((prev) => {
           const existing = new Map(prev.map((it) => [it.id, it]));
           for (const item of delta.items) {
@@ -164,10 +169,10 @@ export function useNotifications(options?: {
           maxId,
         );
       }
-      if (typeof delta.unreadCount === 'number') {
+      if (typeof delta?.unreadCount === 'number') {
         setUnreadCount(delta.unreadCount);
       }
-      if (delta.syncCursor) {
+      if (delta?.syncCursor) {
         lastSyncAtRef.current = delta.syncCursor;
       }
     } catch (err) {

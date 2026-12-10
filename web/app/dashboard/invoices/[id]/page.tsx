@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Download, MessageCircle, Pencil } from "lucide-react";
 import { shareDocumentOnWhatsApp } from "@/lib/shareDocumentOnWhatsApp";
+import { SendDocumentDialog } from "@/components/dispatch/SendDocumentDialog";
 import { useStableNow } from "@/hooks/useStableNow";
 import {
   downloadInvoicePdf,
@@ -42,6 +43,7 @@ export default function InvoiceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [showSendDialog, setShowSendDialog] = useState(false);
 
   useEffect(() => {
     if (!invoiceId) return;
@@ -172,6 +174,13 @@ export default function InvoiceDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSendDialog(true)}
+              className="inline-flex h-10 items-center justify-center rounded-md bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+            >
+              Send
+            </button>
             <Link
               href={`/dashboard/invoices/${invoice.id}/edit`}
               aria-label="Edit invoice"
@@ -456,6 +465,13 @@ export default function InvoiceDetailPage() {
           </section>
         </aside>
       </div>
+      {showSendDialog ? (
+        <SendDocumentDialog
+          type="INVOICE"
+          id={invoice.id}
+          onClose={() => setShowSendDialog(false)}
+        />
+      ) : null}
     </main>
   );
 }

@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { usePathname } from 'next/navigation';
 
 import { ApiError, apiClient } from '@/api/apiClient';
 
@@ -84,7 +83,6 @@ export function AuthProvider({
   children: React.ReactNode;
 }) {
   const session = useAuthSession();
-  const pathname = usePathname();
   const bootstrapAttemptedRef = useRef(false);
 
   const [loading, setLoading] =
@@ -193,7 +191,7 @@ export function AuthProvider({
 
     bootstrapAuth();
 
-  }, [pathname]);
+  }, []);
 
 
 
