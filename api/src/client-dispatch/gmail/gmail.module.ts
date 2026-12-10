@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { GmailSender } from './gmail-sender.service';
+import { GmailSenderProvider } from './gmail-sender.providers';
 
-@Module({ providers: [GmailSender], exports: [GmailSender] })
+@Module({ providers: [GmailSenderProvider], exports: [GmailSenderProvider] })
 export class GmailModule {}

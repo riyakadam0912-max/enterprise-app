@@ -29,3 +29,14 @@
 1. As a NON unit admin, open Send for a shared-client invoice and verify it says `From edadmin@ekdrishti.com — needs approval` with `Request approval`; as a group admin verify it shows `Send`. Pass when the browser displays the server preview and never chooses the sender itself.
 
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.
+
+## Step 10 — final checks (perform in this order)
+1. Take a verified production database backup. Pass when the backup has a successful restore point or a verified restore rehearsal.
+2. Configure and verify Google Workspace domain-wide delegation with only the Gmail send scope. Pass when each approved sender can be smoke-tested to a test inbox and the message appears in that mailbox's Sent folder.
+3. Confirm all Vercel environment variables, including the approved sender list and Gmail service-account values, without exposing secrets. Pass when the deployment configuration review is complete.
+4. Deploy only after the final audit is `READY TO DEPLOY`. Pass when the deployment completes and health checks are green; Codex must not perform this action.
+5. On the one-time assignment screen, assign every existing customer, quote and invoice to a business unit. Pass when all assignment counts are zero.
+6. Fill and review every unit profile. Pass when PDFs, email defaults and sender mailboxes match the configured unit.
+7. Perform one real send per unit to a test client. Pass when the sender, PDF, link and Sent-folder entry are correct.
+8. Perform one approval round-trip. Pass when the stored content is sent only after approval and document edits cancel the request.
+9. Test WhatsApp sharing on two phones. Pass when the client number is prefilled and the invoice PDF arrives as a PDF; verify desktop download-and-drag separately.
