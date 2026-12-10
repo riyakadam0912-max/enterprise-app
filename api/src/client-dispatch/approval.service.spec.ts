@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DispatchService } from './dispatch.service';
-import { DispatchDocumentType } from './dispatch.dto';
 import { DispatchPolicy } from './policy/dispatch-policy.service';
 import { SenderResolver } from './sender-resolver.service';
 import { DocumentHasher } from './document-hasher.service';

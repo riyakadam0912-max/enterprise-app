@@ -22,7 +22,7 @@ Reviewed against [REVIEW-CHECKLIST.md](../REVIEW-CHECKLIST.md), PLAN §2 and PLA
 
 | Severity | Finding | Disposition |
 |---|---|---|
-| major (repository baseline) | API lint has 271 existing repository-wide errors. Web lint is now error-free but retains three pre-existing hook warnings. | The web error was fixed in `CalendarPage.tsx`; API lint cleanup remains outside Client Dispatch scope and is still a release-quality blocker until resolved or formally waived. |
+| major (repository baseline) | API lint has 257 existing repository-wide errors. Web lint is now error-free but retains three pre-existing hook warnings. | The web error and the feature-local unused import were fixed; API lint cleanup remains outside Client Dispatch scope and is still a release-quality blocker until resolved or formally waived. |
 | human check | Workspace delegation, Vercel configuration, production backup/deploy, real inboxes and phones cannot be verified safely here. | Listed with exact pass criteria in `human-checks.md`; none is marked passed. |
 
 ## Verdict

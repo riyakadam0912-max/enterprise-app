@@ -11,7 +11,7 @@ All external-provider checks used mocks or the local test configuration. No real
 | Full API unit/integration suite | PASS | `npm --prefix api run test`: 109 passed suites, 1,140 passed tests; 4 suites/16 tests skipped by the existing suite configuration. |
 | Full API e2e suite | PASS | `npm --prefix api run test:e2e -- --runInBand`: 18 suites, 58 tests passed; test migration reported no pending migrations. |
 | API typecheck | PASS | `npm --prefix api run typecheck` exited 0. |
-| API lint | FAIL — baseline | 271 repository-wide lint errors, overwhelmingly existing Prettier findings; the new dispatch e2e file was formatted and the Gmail module has no feature-specific lint finding. |
+| API lint | FAIL — baseline | 257 repository-wide lint errors, overwhelmingly existing Prettier findings; focused Client Dispatch lint passes after removing the unused approval-spec import. |
 | Web typecheck | PASS | `npm --prefix web run typecheck` exited 0. |
 | Web lint | PASS with warnings | `npm --prefix web run lint`: 0 errors and 3 pre-existing hook warnings in DashboardPage/useAttendance. |
 | Sanitized web production build | PASS | `next build --webpack` in a sanitized temp copy: compiled, TypeScript passed, 112/112 static pages generated, dispatch routes present. |

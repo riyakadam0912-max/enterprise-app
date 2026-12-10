@@ -36,3 +36,11 @@ VERDICT: PASS
 | S10-3 | major (baseline) | The required repository-wide API and web lint commands are not clean. | Recorded in `final-run.md` and `final-audit.md`; unrelated lint cleanup was not mixed into Client Dispatch. The final audit is `NOT READY` until the baseline is resolved or formally waived. |
 
 VERDICT: FAIL — repository lint baseline remains.
+
+## Review round 3
+
+| ID | Severity | Problem | Resolution |
+|---|---|---|---|
+| S10-4 | minor | The focused Client Dispatch lint check found an unused import in `approval.service.spec.ts`. | Removed the unused import; focused Client Dispatch lint now passes, approval tests pass 3/3, and dispatch e2e passes 5/5. The full API lint baseline remains 257 errors outside this feature. |
+
+VERDICT: FAIL — repository lint baseline remains.
