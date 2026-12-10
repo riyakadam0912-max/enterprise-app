@@ -281,6 +281,19 @@ export class InvoicesService {
   async update(id: number, dto: UpdateInvoiceDto, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
     const existing = await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'INVOICE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document edited after request',
+        },
+      });
+    }
     const itemsChanged =
       dto.items !== undefined &&
       (dto.items.length !== existing.items.length ||
@@ -848,6 +861,19 @@ export class InvoicesService {
   async remove(id: number, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
     await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'INVOICE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document deleted after request',
+        },
+      });
+    }
     return this.prisma.invoice.update({
       where: { id, organizationId },
       data: { deletedAt: new Date() },

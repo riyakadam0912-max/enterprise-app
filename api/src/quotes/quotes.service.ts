@@ -244,6 +244,19 @@ export class QuotesService {
   async update(id: number, dto: UpdateQuoteDto, user: AuthUser) {
     const organizationId = this.validateOrganization(user);
     await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'QUOTE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document edited after request',
+        },
+      });
+    }
 
     const data: Prisma.QuoteUpdateInput = {};
     if (dto.dealId !== undefined) {
@@ -419,6 +432,19 @@ export class QuotesService {
   async remove(id: number, user: AuthUser) {
     const organizationId = this.validateOrganization(user);
     await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'QUOTE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document deleted after request',
+        },
+      });
+    }
     return this.prisma.quote.update({
       where: { id, organizationId },
       data: { deletedAt: new Date() },

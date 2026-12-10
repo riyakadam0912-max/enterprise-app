@@ -7,9 +7,10 @@ import { DispatchPolicy } from './policy/dispatch-policy.service';
 import { SenderResolver } from './sender-resolver.service';
 import { DocumentHasher } from './document-hasher.service';
 import { GmailModule } from './gmail/gmail.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, AuditLogsModule, GmailModule],
+  imports: [PrismaModule, AuditLogsModule, GmailModule, NotificationsModule],
   controllers: [DispatchController],
   providers: [DispatchService, DispatchPolicy, SenderResolver, DocumentHasher],
   exports: [DispatchService],

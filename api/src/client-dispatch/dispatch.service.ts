@@ -5,6 +5,7 @@ import {
   NotFoundException,
   HttpException,
   HttpStatus,
+  Optional,
 } from '@nestjs/common';
 import type { AuthUser } from '../common/types/auth';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,6 +17,8 @@ import { DocumentHasher } from './document-hasher.service';
 import { buildInvoicePdfBuffer } from '../invoices/invoice-pdf.utils';
 import { buildQuotePdfBuffer } from '../quotes/quote-pdf.utils';
 import { CreateDispatchDto, DispatchDocumentType } from './dispatch.dto';
+import { Role } from '../common/enums/role.enum';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class DispatchService {
@@ -26,6 +29,7 @@ export class DispatchService {
     private readonly hasher: DocumentHasher,
     private readonly gmail: GmailSender,
     private readonly audit: AuditLogsService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private async document(
@@ -257,5 +261,269 @@ export class DispatchService {
       },
       user,
     );
+  }
+
+  async requestApproval(dto: CreateDispatchDto, user: AuthUser) {
+    if (user.organizationId == null)
+      throw new BadRequestException('An organization is required');
+    const doc = await this.document(dto.type, dto.id, user);
+    const resolution = await this.resolver.resolve(doc, user);
+    if (!resolution.needsApproval)
+      throw new ConflictException('This document can be sent directly');
+    const pdf =
+      dto.type === DispatchDocumentType.INVOICE
+        ? await buildInvoicePdfBuffer({
+            invoiceNo: doc.invoiceNo,
+            customer:
+              doc.customer ?? doc.customerRecord?.customerName ?? 'Customer',
+            issueDate: String(doc.issueDate ?? '').slice(0, 10),
+            dueDate: String(doc.dueDate ?? '').slice(0, 10),
+            subtotal: String(doc.subtotal ?? 0),
+            discount: String(doc.discount ?? 0),
+            tax: String(doc.taxAmount ?? 0),
+            totalAmount: String(doc.totalAmount ?? 0),
+            companyName: doc.businessUnit?.legalName ?? 'Enterprise ERP',
+            items: doc.items,
+          })
+        : await buildQuotePdfBuffer({
+            quoteNumber: String(doc.id),
+            quoteDate: String(doc.quoteDate ?? '').slice(0, 10),
+            validTill: String(doc.validTill ?? '').slice(0, 10),
+            customer: doc.customer?.customerName ?? 'Customer',
+            companyName: doc.businessUnit?.legalName ?? 'Enterprise ERP',
+            items: doc.items ?? [],
+            subtotal: String(doc.subtotal ?? 0),
+            discount: String(doc.discountAmount ?? 0),
+            tax: String(doc.taxAmount ?? 0),
+            adjustment: String(doc.adjustmentAmount ?? 0),
+            total: String(doc.total ?? 0),
+          });
+    const bodyText =
+      dto.message?.trim() ||
+      `Please find your ${dto.type.toLowerCase()} attached.`;
+    const storedContent = JSON.stringify({
+      text: bodyText,
+      html: `<p>${bodyText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`,
+      filename: `${doc.invoiceNo ?? doc.id}.pdf`,
+      pdf: pdf.toString('base64'),
+    });
+    const row = await this.prisma.documentDispatch.create({
+      data: {
+        organizationId: user.organizationId,
+        businessUnitId: doc.businessUnitId,
+        documentType: dto.type,
+        documentId: doc.id,
+        documentHash: this.hasher.hash(this.hashable(dto.type, doc)),
+        channel: 'EMAIL',
+        status: 'PENDING_APPROVAL',
+        needsApproval: true,
+        fromEmail: resolution.from,
+        toEmails: [dto.to],
+        ccEmails: [],
+        subject:
+          dto.subject?.trim() || `${dto.type} ${doc.invoiceNo ?? doc.id}`,
+        bodyText: storedContent,
+        requestedById: user.userId,
+      },
+    });
+    if (this.notifications) {
+      const admins = await this.prisma.user.findMany({
+        where: {
+          organizationId: user.organizationId,
+          role: { in: [Role.ADMIN, Role.SUPER_ADMIN] },
+        },
+        select: { id: true },
+      });
+      await this.notifications.sendNotification({
+        organizationId: user.organizationId,
+        recipientIds: admins.map((admin: { id: number }) => admin.id),
+        type: 'APPROVAL',
+        title: 'Client dispatch approval requested',
+        message: `A ${dto.type.toLowerCase()} is waiting for approval.`,
+        module: 'Client Dispatch',
+        entityType: dto.type,
+        entityId: doc.id,
+      });
+    }
+    return row;
+  }
+
+  private isGroupAdmin(user: AuthUser) {
+    return [Role.ADMIN, Role.SUPER_ADMIN].some(
+      (role) => user.role === role || user.roles.includes(role),
+    );
+  }
+
+  async requests(user: AuthUser) {
+    if (!this.isGroupAdmin(user))
+      throw new ConflictException('Only group admins can approve sends');
+    return this.prisma.documentDispatch.findMany({
+      where: {
+        organizationId: user.organizationId!,
+        status: 'PENDING_APPROVAL',
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async reject(id: number, reason: string | undefined, user: AuthUser) {
+    if (!this.isGroupAdmin(user))
+      throw new ConflictException('Only group admins can reject sends');
+    if (!reason?.trim())
+      throw new BadRequestException('A rejection reason is required');
+    const pending = await this.prisma.documentDispatch.findFirst({
+      where: {
+        id,
+        organizationId: user.organizationId!,
+        status: 'PENDING_APPROVAL',
+      },
+      select: { requestedById: true, documentType: true, documentId: true },
+    });
+    const result = await this.prisma.documentDispatch.updateMany({
+      where: {
+        id,
+        organizationId: user.organizationId!,
+        status: 'PENDING_APPROVAL',
+      },
+      data: {
+        status: 'REJECTED',
+        rejectReason: reason.trim(),
+        decidedById: user.userId,
+        decidedAt: new Date(),
+      },
+    });
+    if (pending)
+      await this.notifications?.sendNotification({
+        organizationId: user.organizationId!,
+        recipientIds: [pending.requestedById],
+        type: 'WARNING',
+        title: 'Client dispatch rejected',
+        message: reason.trim(),
+        module: 'Client Dispatch',
+        entityType: pending.documentType,
+        entityId: pending.documentId,
+      });
+    return result;
+  }
+
+  async cancel(id: number, user: AuthUser) {
+    return this.prisma.documentDispatch.updateMany({
+      where: {
+        id,
+        organizationId: user.organizationId!,
+        requestedById: user.userId,
+        status: 'PENDING_APPROVAL',
+      },
+      data: {
+        status: 'CANCELLED',
+        decidedById: user.userId,
+        decidedAt: new Date(),
+      },
+    });
+  }
+
+  async approve(id: number, user: AuthUser) {
+    if (!this.isGroupAdmin(user))
+      throw new ConflictException('Only group admins can approve sends');
+    const row = await this.prisma.documentDispatch.findFirst({
+      where: {
+        id,
+        organizationId: user.organizationId!,
+      },
+    });
+    if (!row) throw new NotFoundException('Pending dispatch not found');
+    if (row.status !== 'PENDING_APPROVAL')
+      throw new ConflictException(
+        'This approval request has already been decided',
+      );
+    const doc = await this.document(
+      row.documentType as DispatchDocumentType,
+      row.documentId,
+      user,
+    );
+    if (
+      this.hasher.hash(
+        this.hashable(row.documentType as DispatchDocumentType, doc),
+      ) !== row.documentHash
+    ) {
+      await this.prisma.documentDispatch.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED',
+          decidedById: user.userId,
+          decidedAt: new Date(),
+          errorMessage: 'Document changed after approval request',
+        },
+      });
+      throw new ConflictException(
+        'Document changed after the request; approval was cancelled',
+      );
+    }
+    try {
+      const stored = (() => {
+        try {
+          return JSON.parse(row.bodyText ?? '{}') as {
+            text?: string;
+            html?: string;
+            filename?: string;
+            pdf?: string;
+          };
+        } catch {
+          return {};
+        }
+      })();
+      const gmailResult = await this.gmail.send({
+        from: row.fromEmail ?? 'edadmin@ekdrishti.com',
+        to: row.toEmails,
+        cc: row.ccEmails,
+        subject: row.subject ?? 'Client document',
+        text: stored.text ?? row.bodyText ?? '',
+        html:
+          stored.html ??
+          `<p>${(row.bodyText ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`,
+        attachment: stored.pdf
+          ? {
+              filename: stored.filename ?? 'document.pdf',
+              content: Buffer.from(stored.pdf, 'base64'),
+              contentType: 'application/pdf',
+            }
+          : undefined,
+      });
+      const updated = await this.prisma.documentDispatch.update({
+        where: { id },
+        data: {
+          status: 'SENT',
+          providerMessageId: gmailResult.messageId,
+          decidedById: user.userId,
+          decidedAt: new Date(),
+          sentAt: new Date(),
+          attempts: { increment: 1 },
+        },
+      });
+      await this.notifications?.sendNotification({
+        organizationId: user.organizationId!,
+        recipientIds: [row.requestedById],
+        type: 'SUCCESS',
+        title: 'Client dispatch approved',
+        message: 'Your client document dispatch was approved and sent.',
+        module: 'Client Dispatch',
+        entityType: row.documentType,
+        entityId: row.documentId,
+      });
+      return updated;
+    } catch (error) {
+      await this.prisma.documentDispatch.update({
+        where: { id },
+        data: {
+          status: 'FAILED',
+          errorMessage:
+            error instanceof Error ? error.message : 'Gmail send failed',
+          decidedById: user.userId,
+          decidedAt: new Date(),
+          attempts: { increment: 1 },
+        },
+      });
+      throw error;
+    }
   }
 }

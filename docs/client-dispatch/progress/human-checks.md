@@ -19,4 +19,7 @@
 ## Step 06
 1. Send one real invoice from each configured unit to a test client address. Pass when the From mailbox matches the unit resolution rule, the PDF attachment and public link are present, and the message appears in the correct Gmail Sent folder.
 
+## Step 07
+1. As a unit admin, request a shared-customer send; as a group admin, approve it after verifying the stored subject/body/PDF. Pass when the requester receives the exact stored content from `edadmin@ekdrishti.com`, and editing the document before approval cancels the request.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.
