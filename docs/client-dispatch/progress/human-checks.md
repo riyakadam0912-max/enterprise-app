@@ -25,4 +25,7 @@
 ## Step 08
 1. On an Android phone and an iPhone, share an invoice PDF to WhatsApp and confirm it arrives as a PDF; on desktop, confirm the download-and-drag flow. Pass when the client number is prefilled, the PDF is attached on supported phones, and desktop opens WhatsApp with the downloaded PDF available.
 
+## Step 09
+1. As a NON unit admin, open Send for a shared-client invoice and verify it says `From edadmin@ekdrishti.com — needs approval` with `Request approval`; as a group admin verify it shows `Send`. Pass when the browser displays the server preview and never chooses the sender itself.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.
