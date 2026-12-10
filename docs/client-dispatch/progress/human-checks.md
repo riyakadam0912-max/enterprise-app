@@ -7,4 +7,7 @@
 ## Step 02
 1. Take a verified production database backup before deploying the migration. Pass when the backup can be restored or its provider reports a successful restore point.
 
+## Step 03
+1. In production, verify Lalit and Shreya have `MANAGER` plus only their respective `BusinessUnitAdmin` rows, and Chinmay/edadmin have `ADMIN` or `SUPER_ADMIN`. Pass when unit admins cannot list or open another unit's records and group admins can.
+
 Codex adds items here under a heading per step, each with exact steps and what "pass" looks like. Do them in the order given in the final summary.

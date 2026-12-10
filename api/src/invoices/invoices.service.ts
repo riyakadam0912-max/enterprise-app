@@ -20,6 +20,8 @@ import { calculateQuoteTotals } from '../quotes/quote-calculations';
 import { buildInvoicePdfBuffer } from './invoice-pdf.utils';
 import { loadPdfLogo } from '../common/utils/pdf-logo.utils';
 import { FileManagementService } from '../file-management/file-management.service';
+import { BusinessUnitsService } from '../business-units/business-units.service';
+import { Optional } from '@nestjs/common';
 
 const STATUSES = [
   'DRAFT',
@@ -77,6 +79,7 @@ export class InvoicesService {
     private readonly auditLogsService: AuditLogsService,
     private readonly configService: ConfigService,
     private readonly fileManagementService: FileManagementService,
+    @Optional() private readonly businessUnits?: BusinessUnitsService,
   ) {}
 
   private isPlatformAdmin(user: AuthUser): boolean {
@@ -112,6 +115,28 @@ export class InvoicesService {
 
   async create(dto: CreateInvoiceDto, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
+    if (this.businessUnits) {
+      if (dto.businessUnitId == null)
+        throw new BadRequestException('A business unit is required');
+      const unit = await this.prisma.businessUnit.findFirst({
+        where: {
+          id: dto.businessUnitId,
+          organizationId,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      if (!unit)
+        throw new BadRequestException(
+          'Business unit is not in this organization',
+        );
+      const scope = await this.businessUnits.resolveScope(user);
+      await this.businessUnits.assertRecordAccessible(
+        scope,
+        dto.businessUnitId,
+        'business unit',
+      );
+    }
     const items = dto.items;
     if (items?.length) {
       await this.validateInvoiceItems(items, organizationId);
@@ -139,6 +164,9 @@ export class InvoicesService {
       data: {
         organization: { connect: { id: organizationId } },
         invoiceNo: dto.invoiceNo,
+        businessUnit: dto.businessUnitId
+          ? { connect: { id: dto.businessUnitId } }
+          : undefined,
         name: dto.name,
         issueDate: dto.issueDate ? new Date(dto.issueDate) : undefined,
         dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
@@ -210,10 +238,16 @@ export class InvoicesService {
 
   async findAll(user: AuthUser) {
     const orgScope = this.resolveReadScope(user);
+    const scope = this.businessUnits
+      ? await this.businessUnits.resolveScope(user)
+      : null;
     return this.prisma.invoice.findMany({
       where: {
         ...(orgScope !== null ? { organizationId: orgScope } : {}),
         deletedAt: null,
+        ...(scope && !scope.allUnits
+          ? { businessUnitId: { in: scope.unitIds } }
+          : {}),
       },
       orderBy: { createdAt: 'desc' },
       include: includeRelations,
@@ -222,6 +256,9 @@ export class InvoicesService {
 
   async findOne(id: number, user: AuthUser) {
     const orgScope = this.resolveReadScope(user);
+    const scope = this.businessUnits
+      ? await this.businessUnits.resolveScope(user)
+      : null;
     const inv = await this.prisma.invoice.findFirst({
       where: {
         id,
@@ -231,6 +268,12 @@ export class InvoicesService {
       include: includeRelations,
     });
     if (!inv) throw new NotFoundException(`Invoice #${id} not found`);
+    if (scope)
+      await this.businessUnits!.assertRecordAccessible(
+        scope,
+        inv.businessUnitId,
+        'invoice',
+      );
     return inv;
   }
 
@@ -416,6 +459,11 @@ export class InvoicesService {
 
   async sendInvoice(id: number, dto: SendInvoiceDto = {}, user: AuthUser) {
     this.logger.log('[sendInvoice] Called with invoice id:', id);
+    if (dto.senderEmail !== undefined) {
+      throw new BadRequestException(
+        'Sender email is resolved by the server and cannot be supplied in the request.',
+      );
+    }
     const organizationId = this.requireWriteOrganization(user);
     const invoice = await this.findOne(id, user);
     const parsedNotes = parseNotes(invoice.notes);
@@ -424,9 +472,16 @@ export class InvoicesService {
     ).trim();
     const defaultSenderEmail =
       this.configService.get<string>('SMTP_FROM_EMAIL');
-    const senderEmail = String(
-      dto.senderEmail ?? defaultSenderEmail ?? '',
-    ).trim();
+    const senderEmail = String(defaultSenderEmail ?? '').trim();
+    const allowedSenders = (process.env.GMAIL_ALLOWED_SENDERS ?? '')
+      .split(',')
+      .map((address) => address.trim().toLowerCase())
+      .filter(Boolean);
+    if (!allowedSenders.includes(senderEmail.toLowerCase())) {
+      throw new BadRequestException(
+        'Configured sender is not an approved Client Dispatch sender.',
+      );
+    }
     const subject = dto.subject?.trim() || `Invoice ${invoice.invoiceNo}`;
 
     this.logger.log('[sendInvoice] Recipient email:', recipientEmail);

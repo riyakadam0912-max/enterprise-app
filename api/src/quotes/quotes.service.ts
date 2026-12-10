@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
   Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -25,6 +26,7 @@ import { calculateQuoteTotals } from './quote-calculations';
 import { OrganizationScopeService } from '../organizations/organization-scope.service';
 import { loadPdfLogo } from '../common/utils/pdf-logo.utils';
 import { FileManagementService } from '../file-management/file-management.service';
+import { BusinessUnitsService } from '../business-units/business-units.service';
 
 const includeRelations = {
   deal: { select: { id: true, title: true, value: true, stage: true } },
@@ -43,6 +45,7 @@ export class QuotesService {
     private readonly organizationScope?: OrganizationScopeService,
     @Optional() private readonly mailService?: MailService,
     @Optional() private readonly fileManagementService?: FileManagementService,
+    @Optional() private readonly businessUnits?: BusinessUnitsService,
   ) {}
 
   private validateOrganization(user: AuthUser): number {
@@ -64,6 +67,28 @@ export class QuotesService {
 
   async create(dto: CreateQuoteDto, user: AuthUser) {
     const organizationId = this.validateOrganization(user);
+    if (this.businessUnits) {
+      if (dto.businessUnitId == null)
+        throw new BadRequestException('A business unit is required');
+      const unit = await this.prisma.businessUnit.findFirst({
+        where: {
+          id: dto.businessUnitId,
+          organizationId,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      if (!unit)
+        throw new BadRequestException(
+          'Business unit is not in this organization',
+        );
+      const scope = await this.businessUnits.resolveScope(user);
+      await this.businessUnits.assertRecordAccessible(
+        scope,
+        dto.businessUnitId,
+        'business unit',
+      );
+    }
     if (dto.dealId) {
       const deal = await this.prisma.deal.findFirst({
         where: { id: dto.dealId, organizationId },
@@ -121,6 +146,7 @@ export class QuotesService {
         dealId: dto.dealId,
         contactId: dto.contactId,
         customerId: dto.customerId,
+        businessUnitId: dto.businessUnitId,
         name: dto.name,
         quoteDate: dto.quoteDate ? new Date(dto.quoteDate) : undefined,
         customerAddress: dto.customerAddress,
@@ -171,6 +197,23 @@ export class QuotesService {
 
   findAll(user: AuthUser) {
     const organizationId = this.resolveReadScope(user);
+    if (this.businessUnits) {
+      return this.businessUnits.resolveScope(user).then((scope) =>
+        this.prisma.quote.findMany({
+          where:
+            organizationId == null
+              ? {}
+              : {
+                  organizationId,
+                  ...(scope.allUnits
+                    ? {}
+                    : { businessUnitId: { in: scope.unitIds } }),
+                },
+          orderBy: { createdAt: 'desc' },
+          include: includeRelations,
+        }),
+      );
+    }
     return this.prisma.quote.findMany({
       where: organizationId == null ? {} : { organizationId },
       orderBy: { createdAt: 'desc' },
@@ -180,11 +223,20 @@ export class QuotesService {
 
   async findOne(id: number, user: AuthUser) {
     const organizationId = this.resolveReadScope(user);
+    const scope = this.businessUnits
+      ? await this.businessUnits.resolveScope(user)
+      : null;
     const quote = await this.prisma.quote.findUnique({
       where: { id, ...(organizationId == null ? {} : { organizationId }) },
       include: includeRelations,
     });
     if (!quote) throw new NotFoundException(`Quote #${id} not found`);
+    if (scope)
+      await this.businessUnits!.assertRecordAccessible(
+        scope,
+        quote.businessUnitId,
+        'quote',
+      );
     return quote;
   }
 

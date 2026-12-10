@@ -420,6 +420,7 @@ describe('InvoicesService', () => {
       (mockMailService.sendEmail as jest.Mock).mockResolvedValue({
         success: true,
       });
+      process.env.GMAIL_ALLOWED_SENDERS = 'sender@example.com';
 
       const result = await service.sendInvoice(1, {}, mockAdminUser);
 

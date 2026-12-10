@@ -76,7 +76,7 @@ export class QuotesController {
     response.end(buffer);
   }
 
-  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
   @Post(':id/public-link')
   createPublicLink(
     @Param('id', ParseIntPipe) id: number,
@@ -85,7 +85,7 @@ export class QuotesController {
     return this.quotesService.createPublicLink(id, req.user);
   }
 
-  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
   @Post(':id/send')
   send(
     @Param('id', ParseIntPipe) id: number,
