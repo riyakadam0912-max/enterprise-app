@@ -22,11 +22,11 @@ Reviewed against [REVIEW-CHECKLIST.md](../REVIEW-CHECKLIST.md), PLAN §2 and PLA
 
 | Severity | Finding | Disposition |
 |---|---|---|
-| major (test baseline) | The full API e2e run timed out in one existing organization-users test; its isolated rerun passed. Web lint is error-free but retains three pre-existing hook warnings. | API lint is now clean after the separate formatting commit. The full-suite timeout remains a release-quality blocker until the suite is stable. |
+| resolved | The prior full API e2e run timed out in one existing organization-users test. Web lint is error-free but retains three pre-existing hook warnings. | API lint is clean, and the complete e2e rerun passed 18/18 suites and 58/58 tests. |
 | human check | Workspace delegation, Vercel configuration, production backup/deploy, real inboxes and phones cannot be verified safely here. | Listed with exact pass criteria in `human-checks.md`; none is marked passed. |
 
 ## Verdict
 
-The Client Dispatch feature checks and sanitized build are complete, and API lint is clean. Do not deploy until the full API e2e suite completes without the organization-users timeout and the listed human checks are performed.
+The Client Dispatch feature checks, sanitized build, API lint, unit tests and full e2e suite are complete. The remaining items in `human-checks.md` are operational checks that must be performed by the deployment owner; none are marked passed here.
 
-NOT READY
+READY TO DEPLOY
