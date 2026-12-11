@@ -624,18 +624,20 @@ export class LeaveRequestsService {
 
     if (!isWorkFromHome && request.employeeId && leaveCategory === 'COMP_OFF') {
       if (
-        request.startDate.getUTCFullYear() !== request.endDate.getUTCFullYear() ||
+        request.startDate.getUTCFullYear() !==
+          request.endDate.getUTCFullYear() ||
         request.startDate.getUTCMonth() !== request.endDate.getUTCMonth()
       ) {
         throw new BadRequestException(
           'Comp-off leave must be taken within one calendar month',
         );
       }
-      const available = await this.leaveEntitlementsService.getAvailableCompOffForMonth(
-        request.employeeId,
-        organizationId,
-        request.startDate,
-      );
+      const available =
+        await this.leaveEntitlementsService.getAvailableCompOffForMonth(
+          request.employeeId,
+          organizationId,
+          request.startDate,
+        );
       if (available < leaveDays)
         throw new BadRequestException(
           `Insufficient comp-off balance. Available: ${available} day(s).`,

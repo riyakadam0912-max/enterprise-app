@@ -386,14 +386,21 @@ export class UsersService {
         const role = await this.prisma.appRole.upsert({
           where: { name: updateUserDto.role },
           update: {},
-          create: { name: updateUserDto.role, description: `Role for ${updateUserDto.role}` },
+          create: {
+            name: updateUserDto.role,
+            description: `Role for ${updateUserDto.role}`,
+          },
         });
         const previousRole = await this.prisma.appRole.findUnique({
           where: { name: existing.role },
           select: { id: true },
         });
         data.userRoles = {
-          deleteMany: { roleId: { in: [role.id, ...(previousRole ? [previousRole.id] : [])] } },
+          deleteMany: {
+            roleId: {
+              in: [role.id, ...(previousRole ? [previousRole.id] : [])],
+            },
+          },
           create: { roleId: role.id },
         };
       }
@@ -531,13 +538,14 @@ export class UsersService {
       );
     }
 
-    const assignedRole = role !== existing.role
-      ? await this.prisma.appRole.upsert({
-          where: { name: role },
-          update: {},
-          create: { name: role, description: `Role for ${role}` },
-        })
-      : null;
+    const assignedRole =
+      role !== existing.role
+        ? await this.prisma.appRole.upsert({
+            where: { name: role },
+            update: {},
+            create: { name: role, description: `Role for ${role}` },
+          })
+        : null;
     const previousRole = assignedRole
       ? await this.prisma.appRole.findUnique({
           where: { name: existing.role },
@@ -549,10 +557,21 @@ export class UsersService {
       where: { id, organizationId: existing.organizationId },
       data: {
         role,
-        ...(assignedRole ? { userRoles: {
-          deleteMany: { roleId: { in: [assignedRole.id, ...(previousRole ? [previousRole.id] : [])] } },
-          create: { roleId: assignedRole.id },
-        } } : {}),
+        ...(assignedRole
+          ? {
+              userRoles: {
+                deleteMany: {
+                  roleId: {
+                    in: [
+                      assignedRole.id,
+                      ...(previousRole ? [previousRole.id] : []),
+                    ],
+                  },
+                },
+                create: { roleId: assignedRole.id },
+              },
+            }
+          : {}),
       },
       select: {
         id: true,

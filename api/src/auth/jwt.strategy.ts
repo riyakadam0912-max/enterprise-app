@@ -41,7 +41,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
     const userId = payload.sub ?? payload.userId;
-    if (!userId) throw new UnauthorizedException('Invalid authentication token');
+    if (!userId)
+      throw new UnauthorizedException('Invalid authentication token');
     const activeUser = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -49,7 +50,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         deletedAt: true,
         role: true,
         userRoles: {
-          include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
+          include: {
+            role: {
+              include: { rolePermissions: { include: { permission: true } } },
+            },
+          },
         },
       },
     });
@@ -81,9 +86,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       name: payload.name ?? '',
       role: activeUser.role,
       roles: activeUser.userRoles.map(({ role }) => role.name),
-      permissions: [...new Set(activeUser.userRoles.flatMap(({ role }) =>
-        role.rolePermissions.map(({ permission }) => permission.key),
-      ))],
+      permissions: [
+        ...new Set(
+          activeUser.userRoles.flatMap(({ role }) =>
+            role.rolePermissions.map(({ permission }) => permission.key),
+          ),
+        ),
+      ],
       employeeId: payload.employeeId ?? null,
       organizationId: payload.organizationId ?? null,
       homeOrganizationId: payload.organizationId ?? null,

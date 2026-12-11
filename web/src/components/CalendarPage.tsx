@@ -128,7 +128,11 @@ export default function CalendarPage({ compact = false, weekOnly = false }: { co
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null);
+    queueMicrotask(() => {
+      if (!active) return;
+      setLoading(true);
+      setError(null);
+    });
     void Promise.allSettled([getTasks(), getLeaveRequests(), getEvents(), canFilterPeople ? getEmployees() : Promise.resolve([])]).then(([tasksResult, leaveResult, eventsResult, peopleResult]) => {
       if (!active) return;
       const failures = [tasksResult, leaveResult, eventsResult, peopleResult].filter((result) => result.status === 'rejected');

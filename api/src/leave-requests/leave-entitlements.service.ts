@@ -554,9 +554,7 @@ export class LeaveEntitlementsService implements OnModuleInit, OnModuleDestroy {
                   ),
                 ),
                 hours: isShootCredit ? Math.max(hours, 8) : hours,
-                sourceType: isShootCredit
-                  ? 'SHOOT_ASSIGNMENT'
-                  : 'ATTENDANCE',
+                sourceType: isShootCredit ? 'SHOOT_ASSIGNMENT' : 'ATTENDANCE',
                 sourceTaskId: isShootCredit ? row.creditedTaskId : null,
                 validUntil: new Date(
                   Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1),
