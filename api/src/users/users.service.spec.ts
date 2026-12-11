@@ -402,8 +402,13 @@ describe('UsersService', () => {
       });
       userDelegate.findFirst.mockResolvedValueOnce(null);
       userDelegate.update.mockResolvedValue(updatedUser);
-      getPrismaDelegate(mockPrisma, 'appRole').upsert.mockResolvedValue({ id: 5, name: 'MANAGER' });
-      getPrismaDelegate(mockPrisma, 'appRole').findUnique.mockResolvedValue({ id: 4 });
+      getPrismaDelegate(mockPrisma, 'appRole').upsert.mockResolvedValue({
+        id: 5,
+        name: 'MANAGER',
+      });
+      getPrismaDelegate(mockPrisma, 'appRole').findUnique.mockResolvedValue({
+        id: 4,
+      });
 
       const result = await service.update(
         1,

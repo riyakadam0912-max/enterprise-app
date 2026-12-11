@@ -2372,10 +2372,7 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     return transactionResult;
   }
 
-  async markShootAttendance(
-    dto: MarkShootAttendanceDto,
-    user: AttendanceUser,
-  ) {
+  async markShootAttendance(dto: MarkShootAttendanceDto, user: AttendanceUser) {
     const employeeId = await this.resolveCurrentEmployeeId(user);
     const employee = await this.ensureEmployee(employeeId, user);
     const organizationId = employee.organizationId ?? user.organizationId;
@@ -4834,7 +4831,8 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
     const requestedDay = week ? attendanceDateFromKey(week) : null;
     if (
       requestedDay &&
-      (Number.isNaN(requestedDay.getTime()) || this.dateKey(requestedDay) !== week)
+      (Number.isNaN(requestedDay.getTime()) ||
+        this.dateKey(requestedDay) !== week)
     ) {
       throw new BadRequestException('Week must be a valid YYYY-MM-DD date');
     }
@@ -4885,13 +4883,18 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
       const timezone =
         timezoneByOrganization.get(employee.organizationId) ?? 'UTC';
       const requestedEnd = requestedWeekEnd
-        ? localMidnightAfterDateInTimezone(this.dateKey(requestedWeekEnd), timezone)
+        ? localMidnightAfterDateInTimezone(
+            this.dateKey(requestedWeekEnd),
+            timezone,
+          )
         : null;
       const reference = requestedEnd
         ? new Date(Math.min(realNow.getTime(), requestedEnd.getTime() - 1))
         : realNow;
       referenceByEmployee.set(employee.id, reference);
-      const today = attendanceDateFromKey(dateKeyInTimezone(reference, timezone));
+      const today = attendanceDateFromKey(
+        dateKeyInTimezone(reference, timezone),
+      );
       const weekStart = new Date(today);
       weekStart.setUTCDate(
         weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7),
@@ -5000,7 +5003,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                     taskRange.start,
                     new Date(
                       Math.min(
-                        (referenceByEmployee.get(employee.id) ?? realNow).getTime(),
+                        (
+                          referenceByEmployee.get(employee.id) ?? realNow
+                        ).getTime(),
                         taskRange.end.getTime(),
                       ),
                     ),
@@ -7815,7 +7820,9 @@ export class AttendanceService implements OnModuleInit, OnModuleDestroy {
                   isShootDay: dto.shootDuration !== null,
                   shootDuration: dto.shootDuration,
                   attendanceSource: dto.shootDuration ? 'ADMIN' : 'STANDARD',
-                  creditedTaskId: dto.shootDuration ? null : record.creditedTaskId,
+                  creditedTaskId: dto.shootDuration
+                    ? null
+                    : record.creditedTaskId,
                 }
               : {}),
             isPaidLeave: leave ? Boolean(leave.isPaid ?? true) : null,

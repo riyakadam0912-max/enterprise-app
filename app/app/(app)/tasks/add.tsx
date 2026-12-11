@@ -36,7 +36,6 @@ export default function AddTask() {
   const [assignableUsers, setAssignableUsers] = useState<
     { id: number; name: string; role: string }[]
   >([]);
-  const [crewError, setCrewError] = useState("");
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: createTask,
@@ -63,7 +62,6 @@ export default function AddTask() {
       } else {
         setAssignableUsers([]);
       }
-      setCrewError("");
       return;
     }
     let active = true;
@@ -74,12 +72,10 @@ export default function AddTask() {
         setAssignableUsers(
           unwrap<{ id: number; name: string; role: string }[]>(response.data),
         );
-        setCrewError("");
       })
-      .catch((value) => {
+      .catch(() => {
         if (!active) return;
         setAssignableUsers([]);
-        setCrewError(apiError(value));
       });
     return () => {
       active = false;

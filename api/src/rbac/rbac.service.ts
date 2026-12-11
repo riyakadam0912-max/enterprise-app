@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -53,10 +57,14 @@ export class RbacService {
   }
 
   async removePermissionFromRole(roleId: number, permissionKey: string) {
-    const role = await this.prisma.appRole.findUnique({ where: { id: roleId } });
+    const role = await this.prisma.appRole.findUnique({
+      where: { id: roleId },
+    });
     if (!role) throw new NotFoundException('Role not found');
     if (role.name === 'SUPER_ADMIN' && permissionKey.startsWith('module.')) {
-      throw new BadRequestException('Super Admin module access cannot be removed');
+      throw new BadRequestException(
+        'Super Admin module access cannot be removed',
+      );
     }
     const permission = await this.prisma.permission.findUnique({
       where: { key: permissionKey },
@@ -69,17 +77,25 @@ export class RbacService {
   }
 
   async updateModuleAccess(roleId: number, enabledPermissions: string[]) {
-    const role = await this.prisma.appRole.findUnique({ where: { id: roleId } });
+    const role = await this.prisma.appRole.findUnique({
+      where: { id: roleId },
+    });
     if (!role) throw new NotFoundException('Role not found');
     if (role.name === 'SUPER_ADMIN') {
-      throw new BadRequestException('Super Admin module access cannot be removed');
+      throw new BadRequestException(
+        'Super Admin module access cannot be removed',
+      );
     }
 
     const modulePermissions = await this.prisma.permission.findMany({
       where: { key: { startsWith: 'module.' } },
     });
-    const validKeys = new Set(modulePermissions.map((permission) => permission.key));
-    const enabledKeys = [...new Set(enabledPermissions)].filter((key) => validKeys.has(key));
+    const validKeys = new Set(
+      modulePermissions.map((permission) => permission.key),
+    );
+    const enabledKeys = [...new Set(enabledPermissions)].filter((key) =>
+      validKeys.has(key),
+    );
     const enabledPermissionIds = modulePermissions
       .filter((permission) => enabledKeys.includes(permission.key))
       .map((permission) => permission.id);

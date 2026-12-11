@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ResignationStatus, Role } from '@prisma/client';
 import type { AuthUser } from '../common/types/auth';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,20 +21,28 @@ export class ResignationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private organizationId(user: AuthUser): number {
-    if (!user.organizationId) throw new ForbiddenException('An organization is required');
+    if (!user.organizationId)
+      throw new ForbiddenException('An organization is required');
     return user.organizationId;
   }
 
   async create(dto: CreateResignationDto, user: AuthUser) {
     if (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN) {
-      throw new ForbiddenException('Administrators cannot submit resignation requests');
+      throw new ForbiddenException(
+        'Administrators cannot submit resignation requests',
+      );
     }
-    if (!user.employeeId) throw new BadRequestException('Your account is not linked to an employee profile');
+    if (!user.employeeId)
+      throw new BadRequestException(
+        'Your account is not linked to an employee profile',
+      );
 
     const resignationDate = new Date(dto.resignationDate);
     const proposedLastWorkingDate = new Date(dto.proposedLastWorkingDate);
     if (proposedLastWorkingDate < resignationDate) {
-      throw new BadRequestException('Proposed last working date cannot be before the resignation date');
+      throw new BadRequestException(
+        'Proposed last working date cannot be before the resignation date',
+      );
     }
     const organizationId = this.organizationId(user);
     const employee = await this.prisma.employee.findFirst({
@@ -41,7 +54,10 @@ export class ResignationsService {
       where: { employeeId: employee.id, status: { in: ACTIVE_STATUSES } },
       select: { id: true },
     });
-    if (existing) throw new BadRequestException('You already have an active resignation request');
+    if (existing)
+      throw new BadRequestException(
+        'You already have an active resignation request',
+      );
 
     return this.prisma.resignation.create({
       data: {
@@ -59,7 +75,10 @@ export class ResignationsService {
 
   findAll(user: AuthUser) {
     const organizationId = this.organizationId(user);
-    const reviewer = user.role === Role.HR || user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN;
+    const reviewer =
+      user.role === Role.HR ||
+      user.role === Role.ADMIN ||
+      user.role === Role.SUPER_ADMIN;
     return this.prisma.resignation.findMany({
       where: {
         organizationId,
@@ -74,61 +93,110 @@ export class ResignationsService {
     const resignation = await this.getReviewable(id, user);
     const confirmed = new Date(dto.confirmedLastWorkingDate);
     if (confirmed < resignation.resignationDate) {
-      throw new BadRequestException('Confirmed last working date cannot be before the resignation date');
+      throw new BadRequestException(
+        'Confirmed last working date cannot be before the resignation date',
+      );
     }
     if (dto.handoverEmployeeId === resignation.employeeId) {
-      throw new BadRequestException('Handover employee must be different from the resigning employee');
+      throw new BadRequestException(
+        'Handover employee must be different from the resigning employee',
+      );
     }
-    if (dto.handoverEmployeeId) await this.assertHandoverEmployee(dto.handoverEmployeeId, resignation.organizationId);
+    if (dto.handoverEmployeeId)
+      await this.assertHandoverEmployee(
+        dto.handoverEmployeeId,
+        resignation.organizationId,
+      );
 
-    const dueNow = dto.disableAccessImmediately === true || confirmed <= new Date();
+    const dueNow =
+      dto.disableAccessImmediately === true || confirmed <= new Date();
     await this.prisma.resignation.update({
       where: { id },
       data: {
         confirmedLastWorkingDate: confirmed,
         reviewedByUserId: user.id,
         reviewedAt: new Date(),
-        status: dueNow ? ResignationStatus.APPROVED : ResignationStatus.OFFBOARDING_SCHEDULED,
+        status: dueNow
+          ? ResignationStatus.APPROVED
+          : ResignationStatus.OFFBOARDING_SCHEDULED,
       },
     });
-    if (dueNow) return this.completeOffboarding(id, user, dto.handoverEmployeeId, true);
-    return this.prisma.resignation.findUniqueOrThrow({ where: { id }, include: this.include() });
+    if (dueNow)
+      return this.completeOffboarding(id, user, dto.handoverEmployeeId, true);
+    return this.prisma.resignation.findUniqueOrThrow({
+      where: { id },
+      include: this.include(),
+    });
   }
 
   async reject(id: number, reason: string, user: AuthUser) {
     await this.getReviewable(id, user);
     return this.prisma.resignation.update({
       where: { id },
-      data: { status: ResignationStatus.REJECTED, rejectionReason: reason.trim(), reviewedByUserId: user.id, reviewedAt: new Date() },
+      data: {
+        status: ResignationStatus.REJECTED,
+        rejectionReason: reason.trim(),
+        reviewedByUserId: user.id,
+        reviewedAt: new Date(),
+      },
       include: this.include(),
     });
   }
 
   async withdraw(id: number, user: AuthUser) {
     const resignation = await this.prisma.resignation.findFirst({
-      where: { id, organizationId: this.organizationId(user), employeeId: user.employeeId ?? -1 },
+      where: {
+        id,
+        organizationId: this.organizationId(user),
+        employeeId: user.employeeId ?? -1,
+      },
     });
-    if (!resignation) throw new NotFoundException('Resignation request not found');
+    if (!resignation)
+      throw new NotFoundException('Resignation request not found');
     if (resignation.status !== ResignationStatus.SUBMITTED) {
-      throw new BadRequestException('Only submitted resignation requests can be withdrawn');
+      throw new BadRequestException(
+        'Only submitted resignation requests can be withdrawn',
+      );
     }
-    return this.prisma.resignation.update({ where: { id }, data: { status: ResignationStatus.WITHDRAWN }, include: this.include() });
+    return this.prisma.resignation.update({
+      where: { id },
+      data: { status: ResignationStatus.WITHDRAWN },
+      include: this.include(),
+    });
   }
 
-  async completeOffboarding(id: number, user: AuthUser, handoverEmployeeId?: number, fromApproval = false) {
+  async completeOffboarding(
+    id: number,
+    user: AuthUser,
+    handoverEmployeeId?: number,
+    fromApproval = false,
+  ) {
     const organizationId = this.organizationId(user);
     const resignation = await this.prisma.resignation.findFirst({
       where: { id, organizationId },
       include: { employee: { include: { user: true } } },
     });
-    if (!resignation) throw new NotFoundException('Resignation request not found');
-    if (resignation.status !== ResignationStatus.APPROVED && resignation.status !== ResignationStatus.OFFBOARDING_SCHEDULED) {
-      throw new BadRequestException('Resignation must be approved before offboarding');
+    if (!resignation)
+      throw new NotFoundException('Resignation request not found');
+    if (
+      resignation.status !== ResignationStatus.APPROVED &&
+      resignation.status !== ResignationStatus.OFFBOARDING_SCHEDULED
+    ) {
+      throw new BadRequestException(
+        'Resignation must be approved before offboarding',
+      );
     }
-    if (!fromApproval && resignation.confirmedLastWorkingDate && resignation.confirmedLastWorkingDate > new Date()) {
-      throw new BadRequestException('The confirmed last working date has not been reached');
+    if (
+      !fromApproval &&
+      resignation.confirmedLastWorkingDate &&
+      resignation.confirmedLastWorkingDate > new Date()
+    ) {
+      throw new BadRequestException(
+        'The confirmed last working date has not been reached',
+      );
     }
-    if (handoverEmployeeId) await this.assertHandoverEmployee(handoverEmployeeId, organizationId);
+    if (handoverEmployeeId)
+      await this.assertHandoverEmployee(handoverEmployeeId, organizationId);
     const userId = resignation.employee.user?.id ?? null;
     const now = new Date();
 
@@ -138,60 +206,129 @@ export class ResignationsService {
         data: { endedAt: now, checkoutSource: 'AUTO' },
       });
       await tx.attendanceSessionBreak.updateMany({
-        where: { attendanceSession: { employeeId: resignation.employeeId }, endedAt: null },
+        where: {
+          attendanceSession: { employeeId: resignation.employeeId },
+          endedAt: null,
+        },
         data: { endedAt: now },
       });
       const shifts = await tx.employeeShiftAssignment.updateMany({
         where: { employeeId: resignation.employeeId, effectiveTo: null },
         data: { effectiveTo: resignation.confirmedLastWorkingDate ?? now },
       });
-      const memberships = await tx.projectMember.deleteMany({ where: { employeeId: resignation.employeeId } });
+      const memberships = await tx.projectMember.deleteMany({
+        where: { employeeId: resignation.employeeId },
+      });
       const tasks = await tx.task.updateMany({
-        where: { assignedToId: resignation.employeeId, deletedAt: null, status: { notIn: ['COMPLETED', 'APPROVED', 'CANCELLED'] } },
+        where: {
+          assignedToId: resignation.employeeId,
+          deletedAt: null,
+          status: { notIn: ['COMPLETED', 'APPROVED', 'CANCELLED'] },
+        },
         data: { assignedToId: handoverEmployeeId ?? null },
       });
-      const leads = await tx.lead.updateMany({ where: { assignedToId: resignation.employeeId, deletedAt: null }, data: { assignedToId: handoverEmployeeId ?? null } });
-      const deals = await tx.deal.updateMany({ where: { assignedToId: resignation.employeeId, deletedAt: null }, data: { assignedToId: handoverEmployeeId ?? null } });
+      const leads = await tx.lead.updateMany({
+        where: { assignedToId: resignation.employeeId, deletedAt: null },
+        data: { assignedToId: handoverEmployeeId ?? null },
+      });
+      const deals = await tx.deal.updateMany({
+        where: { assignedToId: resignation.employeeId, deletedAt: null },
+        data: { assignedToId: handoverEmployeeId ?? null },
+      });
       let shootAssignments = { count: 0 };
       if (userId) {
-        shootAssignments = await tx.taskCrewAssignment.deleteMany({ where: { userId } });
+        shootAssignments = await tx.taskCrewAssignment.deleteMany({
+          where: { userId },
+        });
         await tx.task.updateMany({
-          where: { assignedToUserId: userId, deletedAt: null, status: { notIn: ['COMPLETED', 'APPROVED', 'CANCELLED'] } },
+          where: {
+            assignedToUserId: userId,
+            deletedAt: null,
+            status: { notIn: ['COMPLETED', 'APPROVED', 'CANCELLED'] },
+          },
           data: { assignedToUserId: null },
         });
-        await tx.userReportingManager.deleteMany({ where: { OR: [{ employeeId: userId }, { managerId: userId }] } });
-        await tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
-        await tx.user.update({ where: { id: userId }, data: { isActive: false, refreshToken: null, managerId: null } });
+        await tx.userReportingManager.deleteMany({
+          where: { OR: [{ employeeId: userId }, { managerId: userId }] },
+        });
+        await tx.authSession.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        await tx.user.update({
+          where: { id: userId },
+          data: { isActive: false, refreshToken: null, managerId: null },
+        });
       }
       await tx.employee.update({
         where: { id: resignation.employeeId },
-        data: { status: 'RESIGNED', exitDate: resignation.confirmedLastWorkingDate ?? now, shiftId: null, assignedProjects: { set: [] } },
+        data: {
+          status: 'RESIGNED',
+          exitDate: resignation.confirmedLastWorkingDate ?? now,
+          shiftId: null,
+          assignedProjects: { set: [] },
+        },
       });
-      return { closedAttendanceSessions: sessions.count, endedShiftAssignments: shifts.count, removedProjectMemberships: memberships.count, reassignedTasks: tasks.count, reassignedLeads: leads.count, reassignedDeals: deals.count, removedShootAssignments: shootAssignments.count, accessRevoked: Boolean(userId) };
+      return {
+        closedAttendanceSessions: sessions.count,
+        endedShiftAssignments: shifts.count,
+        removedProjectMemberships: memberships.count,
+        reassignedTasks: tasks.count,
+        reassignedLeads: leads.count,
+        reassignedDeals: deals.count,
+        removedShootAssignments: shootAssignments.count,
+        accessRevoked: Boolean(userId),
+      };
     });
 
     return this.prisma.resignation.update({
       where: { id },
-      data: { status: ResignationStatus.COMPLETED, completedAt: now, offboardingSummary: result },
+      data: {
+        status: ResignationStatus.COMPLETED,
+        completedAt: now,
+        offboardingSummary: result,
+      },
       include: this.include(),
     });
   }
 
   private async getReviewable(id: number, user: AuthUser) {
-    const resignation = await this.prisma.resignation.findFirst({ where: { id, organizationId: this.organizationId(user) } });
-    if (!resignation) throw new NotFoundException('Resignation request not found');
-    if (resignation.status !== ResignationStatus.SUBMITTED) throw new BadRequestException('This resignation has already been reviewed');
+    const resignation = await this.prisma.resignation.findFirst({
+      where: { id, organizationId: this.organizationId(user) },
+    });
+    if (!resignation)
+      throw new NotFoundException('Resignation request not found');
+    if (resignation.status !== ResignationStatus.SUBMITTED)
+      throw new BadRequestException(
+        'This resignation has already been reviewed',
+      );
     return resignation;
   }
 
-  private async assertHandoverEmployee(employeeId: number, organizationId: number) {
-    const employee = await this.prisma.employee.findFirst({ where: { id: employeeId, organizationId, deletedAt: null, status: { not: 'RESIGNED' } }, select: { id: true } });
-    if (!employee) throw new BadRequestException('Handover employee is not active in this organization');
+  private async assertHandoverEmployee(
+    employeeId: number,
+    organizationId: number,
+  ) {
+    const employee = await this.prisma.employee.findFirst({
+      where: {
+        id: employeeId,
+        organizationId,
+        deletedAt: null,
+        status: { not: 'RESIGNED' },
+      },
+      select: { id: true },
+    });
+    if (!employee)
+      throw new BadRequestException(
+        'Handover employee is not active in this organization',
+      );
   }
 
   private include() {
     return {
-      employee: { select: { id: true, name: true, department: true, designation: true } },
+      employee: {
+        select: { id: true, name: true, department: true, designation: true },
+      },
       submittedBy: { select: { id: true, name: true } },
       reviewedBy: { select: { id: true, name: true } },
     } as const;

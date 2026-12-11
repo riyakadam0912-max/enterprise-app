@@ -14,8 +14,25 @@ import { PlatformSettingsService } from './platform-settings.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class PlatformSettingsController {
   constructor(private readonly service: PlatformSettingsService) {}
-  @Get() @RequirePermissions(Permission.PLATFORM_SETTINGS_READ) get(@Req() req: AuthenticatedRequest) { return this.service.getSettings(req.user); }
-  @Patch() @RequirePermissions(Permission.PLATFORM_SETTINGS_UPDATE) update(@Body() dto: UpdatePlatformSettingsDto, @Req() req: AuthenticatedRequest) { return this.service.updateSettings(dto, req.user); }
-  @Get('capabilities') @RequirePermissions(Permission.PLATFORM_SETTINGS_READ) capabilities(@Req() req: AuthenticatedRequest) { return this.service.getCapabilities(req.user); }
-  @Get('history') @RequirePermissions(Permission.PLATFORM_SETTINGS_READ) history(@Req() req: AuthenticatedRequest) { return this.service.getHistory(req.user); }
+  @Get() @RequirePermissions(Permission.PLATFORM_SETTINGS_READ) get(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.getSettings(req.user);
+  }
+  @Patch() @RequirePermissions(Permission.PLATFORM_SETTINGS_UPDATE) update(
+    @Body() dto: UpdatePlatformSettingsDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.updateSettings(dto, req.user);
+  }
+  @Get('capabilities')
+  @RequirePermissions(Permission.PLATFORM_SETTINGS_READ)
+  capabilities(@Req() req: AuthenticatedRequest) {
+    return this.service.getCapabilities(req.user);
+  }
+  @Get('history')
+  @RequirePermissions(Permission.PLATFORM_SETTINGS_READ)
+  history(@Req() req: AuthenticatedRequest) {
+    return this.service.getHistory(req.user);
+  }
 }

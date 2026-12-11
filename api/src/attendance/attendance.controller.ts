@@ -148,7 +148,10 @@ export class AttendanceController {
     @Body() dto: MarkShootAttendanceDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.attendanceService.markShootAttendance(dto, this.scopedUser(req));
+    return this.attendanceService.markShootAttendance(
+      dto,
+      this.scopedUser(req),
+    );
   }
 
   @Roles(Role.ADMIN, Role.MANAGER, Role.EMPLOYEE, Role.HR, Role.SUPER_ADMIN)

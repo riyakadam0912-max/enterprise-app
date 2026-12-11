@@ -22,7 +22,10 @@ describe('FileAccessGuard', () => {
   >;
   let canUserAccessFile: jest.MockedFunction<() => boolean>;
   let findEmployee: jest.MockedFunction<
-    (id: number, user: AuthUser) => Promise<{ id: number; organizationId: number }>
+    (
+      id: number,
+      user: AuthUser,
+    ) => Promise<{ id: number; organizationId: number }>
   >;
 
   const parentAdmin: AuthUser = {
@@ -52,21 +55,24 @@ describe('FileAccessGuard', () => {
         id: number,
         user: Partial<FileUserContext>,
       ) => Promise<{
-          id: number;
-          module: string;
-          entityType: string;
-          entityId: number;
-        } | null>
+        id: number;
+        module: string;
+        entityType: string;
+        entityId: number;
+      } | null>
     >;
     findRecordById.mockResolvedValue({
-        id: 90,
-        module: 'employee-documents',
-        entityType: 'Employee',
-        entityId: 29,
-      });
+      id: 90,
+      module: 'employee-documents',
+      entityType: 'Employee',
+      entityId: 29,
+    });
     canUserAccessFile = jest.fn() as jest.MockedFunction<() => boolean>;
     findEmployee = jest.fn() as jest.MockedFunction<
-      (id: number, user: AuthUser) => Promise<{ id: number; organizationId: number }>
+      (
+        id: number,
+        user: AuthUser,
+      ) => Promise<{ id: number; organizationId: number }>
     >;
     findEmployee.mockResolvedValue({ id: 29, organizationId: 7 });
     guard = new FileAccessGuard(

@@ -48,7 +48,7 @@ export function sanitizeSegment(value: string): string {
 }
 
 export function sanitizeFileName(fileName: string): string {
-  return basename(fileName).replace(/\s+/g, '-');
+  return basename(fileName.replace(/\\/g, '/')).replace(/\s+/g, '-');
 }
 
 export function createStoredFileName(originalName: string): string {
