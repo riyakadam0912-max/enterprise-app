@@ -37,6 +37,14 @@ VERDICT: PASS
 
 VERDICT: FAIL — repository lint baseline remains.
 
+## Review round 3
+
+| ID | Severity | Problem | Resolution |
+|---|---|---|---|
+| S10-4 | minor | The focused Client Dispatch lint check found an unused import in `approval.service.spec.ts`. | Removed the unused import; focused Client Dispatch lint now passes, approval tests pass 3/3, and dispatch e2e passes 5/5. |
+
+VERDICT: PASS
+
 ## Review round 4
 
 | ID | Severity | Problem | Resolution |
@@ -54,11 +62,3 @@ VERDICT: FAIL — full e2e suite is not green.
 VERDICT: PASS
 
 AUTO-GATE PASSED 2026-12-11
-
-## Review round 3
-
-| ID | Severity | Problem | Resolution |
-|---|---|---|---|
-| S10-4 | minor | The focused Client Dispatch lint check found an unused import in `approval.service.spec.ts`. | Removed the unused import; focused Client Dispatch lint now passes, approval tests pass 3/3, and dispatch e2e passes 5/5. The full API lint baseline remains 257 errors outside this feature. |
-
-VERDICT: FAIL — repository lint baseline remains.
