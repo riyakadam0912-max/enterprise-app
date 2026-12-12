@@ -130,11 +130,6 @@ export default function CalendarPage({ compact = false, weekOnly = false }: { co
 
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
-      setLoading(true);
-      setError(null);
-    });
     void (async () => {
       await Promise.resolve();
       if (!active) return;
