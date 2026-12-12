@@ -34,6 +34,7 @@ interface AuthRefreshPayload {
 }
 
 let isRefreshing = false;
+let authFailureHandled = false;
 
 let tenantContextExitInProgress = false;
 const tenantRequestControllers = new Set<AbortController>();
@@ -68,6 +69,16 @@ export function withAuthRefreshLock<T>(refresh: () => Promise<T>): Promise<T> {
 
 function clearAuthState() {
   clearAuthSession();
+}
+
+function handleSessionExpired(error: unknown): void {
+  if (authFailureHandled) return;
+  authFailureHandled = true;
+  clearAuthState();
+  processQueue(error instanceof Error ? error : new Error('Session expired'));
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.location.assign('/login?reason=session-expired');
+  }
 }
 
 function processQueue(error: Error | null) {
@@ -235,7 +246,8 @@ axiosClient.interceptors.response.use(
       originalRequest &&
       !originalRequest._retry &&
       !originalRequest._skipAuthRefresh &&
-      !isAuthEndpoint
+      !isAuthEndpoint &&
+      !authFailureHandled
     ) {
 
       originalRequest._retry = true;
@@ -312,6 +324,7 @@ axiosClient.interceptors.response.use(
         }
 
         processQueue(null);
+        authFailureHandled = false;
 
         return axiosClient(originalRequest);
 
@@ -319,14 +332,10 @@ axiosClient.interceptors.response.use(
 
       catch (refreshError) {
 
-        processQueue(refreshError as Error);
-
         if ((refreshError as AxiosError).response?.status === 401) {
-          clearAuthState();
-
-          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-            window.location.assign('/login');
-          }
+          handleSessionExpired(refreshError);
+        } else {
+          processQueue(refreshError as Error);
         }
 
         return Promise.reject(refreshError);

@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { ArrowLeft, Building2, CalendarDays, Download, FileText, Mail, MessageCircle, Pencil, Send, Trash2 } from 'lucide-react';
 import { useQuote, useUpdateQuote, useDeleteQuote, useConvertQuoteToInvoice } from '@/hooks/useQuotes';
 import { createQuotePublicLink, downloadQuotePdf, sendQuoteEmail } from '@/api/quotesApi';
+import { shareDocumentOnWhatsApp } from '@/lib/shareDocumentOnWhatsApp';
+import { SendDocumentDialog } from '@/components/dispatch/SendDocumentDialog';
 //import { Quote } from '@/api/quotesApi';
 import {
   QUOTE_STATUS_STYLES,
@@ -37,6 +39,7 @@ export default function QuoteDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [emailRecipient, setEmailRecipient] = useState('');
+  const [showSendDialog, setShowSendDialog] = useState(false);
   const quoteStatus = quote ? deriveQuoteStatus(quote.status, quote.validTill) : 'DRAFT';
   const validityDays = quote ? daysUntil(quote.validTill) : null;
   const lineTotal = quote ? quote.items.reduce((sum, item) => sum + quoteLineTotal(item) - (item.discountAmount ?? 0), 0) : 0;
@@ -116,9 +119,13 @@ export default function QuoteDetailPage() {
     try {
       const { publicQuoteUrl } = await createQuotePublicLink(id);
       const message = `Hello ${quote.customer?.customerName ?? 'there'},\n\nYour quote Q-${quote.id} for ${formatInr(quote.total)} is ready.\n\nView and respond to your quote:\n${publicQuoteUrl}`;
-      const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
-      const popup = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-      setShareMessage(popup ? 'WhatsApp share opened with a secure quote link.' : 'Your browser blocked the WhatsApp window. Please allow popups and try again.');
+      await shareDocumentOnWhatsApp({
+        pdfUrl: `/api/quotes/${id}/pdf`,
+        filename: `quote-${id}.pdf`,
+        message,
+        phone: quote.customer?.phoneNumber,
+      });
+      setShareMessage('WhatsApp share prepared with the quote PDF.');
       router.refresh();
     } catch (cause) {
       setShareMessage(cause instanceof Error ? cause.message : 'Unable to create a public quote link.');
@@ -173,7 +180,8 @@ export default function QuoteDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {quote.status === 'DRAFT' && <button type="button" onClick={handleSend} disabled={actionLoading} className={`${iconButtonClass} border-slate-900 bg-slate-900 text-white hover:bg-slate-800`}><Send size={15} />Send</button>}
+            {quote.status === 'DRAFT' && <button type="button" onClick={handleSend} disabled={actionLoading} className={`${iconButtonClass} border-slate-900 bg-slate-900 text-white hover:bg-slate-800`}><Send size={15} />Mark sent</button>}
+            <button type="button" onClick={() => setShowSendDialog(true)} disabled={actionLoading} className={`${iconButtonClass} border-slate-900 bg-slate-900 text-white hover:bg-slate-800`}>Send</button>
             <Link href={`/dashboard/quotes/add?editId=${quote.id}`} className={iconButtonClass}><Pencil size={15} />Edit</Link>
             <button type="button" onClick={handleDownloadPdf} disabled={actionLoading} title="Export quote as PDF" className={iconButtonClass}><Download size={15} />PDF</button>
             <button type="button" onClick={handleWhatsAppShare} disabled={actionLoading} title="Share quote via WhatsApp" className={`${iconButtonClass} text-emerald-700`}><MessageCircle size={15} />WhatsApp</button>
@@ -239,6 +247,7 @@ export default function QuoteDetailPage() {
           <p className="text-xs leading-5 text-slate-500">The selected quote template is attached as a PDF.</p>
         </div>
       </section>
+      {showSendDialog ? <SendDocumentDialog type="QUOTE" id={id} onClose={() => setShowSendDialog(false)} /> : null}
     </main>
   );
 }

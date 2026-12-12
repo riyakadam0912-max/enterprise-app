@@ -68,6 +68,9 @@ export class QuoteItemDto {
 
 export class CreateQuoteDto {
   @IsOptional()
+  @IsInt()
+  businessUnitId?: number;
+  @IsOptional()
   @IsNumber()
   @ApiPropertyOptional({ example: 123 })
   dealId?: number;

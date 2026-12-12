@@ -30,13 +30,18 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../common/types/request';
 import { SendQuoteDto } from './dto/send-quote.dto';
+import { DispatchService } from '../client-dispatch/dispatch.service';
+import { DispatchDocumentType } from '../client-dispatch/dispatch.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiTags('CRM - Quotes')
 @ApiBearerAuth()
 @Controller('quotes')
 export class QuotesController {
-  constructor(private readonly quotesService: QuotesService) {}
+  constructor(
+    private readonly quotesService: QuotesService,
+    private readonly dispatchService: DispatchService,
+  ) {}
   @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
   @ApiOperation({ summary: 'POST /' })
   @ApiResponse({ status: 201, description: 'POST request successful.' })
@@ -76,7 +81,7 @@ export class QuotesController {
     response.end(buffer);
   }
 
-  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
   @Post(':id/public-link')
   createPublicLink(
     @Param('id', ParseIntPipe) id: number,
@@ -85,18 +90,21 @@ export class QuotesController {
     return this.quotesService.createPublicLink(id, req.user);
   }
 
-  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.EMPLOYEE)
+  @Roles(Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
   @Post(':id/send')
   send(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SendQuoteDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.quotesService.sendByEmail(
-      id,
-      dto.recipient,
-      dto.subject,
-      dto.message,
+    return this.dispatchService.sendEmail(
+      {
+        type: DispatchDocumentType.QUOTE,
+        id,
+        to: dto.recipient,
+        subject: dto.subject,
+        message: dto.message,
+      },
       req.user,
     );
   }

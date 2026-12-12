@@ -653,7 +653,7 @@ describe('TasksService', () => {
         {
           taskName: 'Solo studio shoot',
           taskType: 'SHOOT',
-          shootClientName: 'Northstar',
+          shootClientName: 'Acme Client',
           shootLocation: 'Studio A',
           shootDate: '2026-11-03',
           shootEndDate: '2026-11-03',
@@ -707,7 +707,7 @@ describe('TasksService', () => {
         {
           taskName: 'Studio shoot',
           taskType: 'SHOOT',
-          shootClientName: 'Northstar',
+          shootClientName: 'Acme Client',
           shootLocation: 'Studio A',
           shootDate: '2026-11-03',
           shootEndDate: '2026-11-03',
@@ -722,7 +722,7 @@ describe('TasksService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             taskType: 'SHOOT',
-            shootClientName: 'Northstar',
+            shootClientName: 'Acme Client',
             shootCrew: {
               create: [{ userId: 17 }, { userId: 18 }],
             },

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -12,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateBusinessUnitDto } from './dto/create-business-unit.dto';
 import { UpdateBusinessUnitDto } from './dto/update-business-unit.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { BusinessUnitProfileDto } from './dto/business-unit-profile.dto';
 
 export type BusinessUnitScope = {
   organizationId: number;
@@ -460,6 +462,61 @@ export class BusinessUnitsService {
       }
       throw error;
     }
+  }
+
+  async getProfile(id: number, organizationId: number, user: AuthUser) {
+    return this.get(id, organizationId, user);
+  }
+
+  async updateProfile(
+    id: number,
+    organizationId: number,
+    dto: BusinessUnitProfileDto,
+    user: AuthUser,
+  ) {
+    const scopedOrganizationId = await this.resolveOrganizationId(
+      organizationId,
+      user,
+    );
+    const groupRoles = new Set<Role>([Role.ADMIN, Role.SUPER_ADMIN]);
+    if (
+      !groupRoles.has(user.role) &&
+      !user.roles.some((role) => groupRoles.has(role as Role))
+    ) {
+      throw new ForbiddenException(
+        'Only group admins can update unit profiles',
+      );
+    }
+    await this.getUnit(id, scopedOrganizationId);
+    const allowed = (process.env.GMAIL_ALLOWED_SENDERS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    if (dto.senderEmail && !allowed.includes(dto.senderEmail.toLowerCase())) {
+      throw new BadRequestException(
+        'Sender email is not in GMAIL_ALLOWED_SENDERS',
+      );
+    }
+    return this.prisma.businessUnit.update({
+      where: { id },
+      data: {
+        legalName: dto.legalName,
+        logoUrl: dto.logoUrl,
+        gstin: dto.gstin,
+        pan: dto.pan,
+        addressLines: dto.addressLines,
+        phone: dto.phone,
+        website: dto.website,
+        bankDetails: dto.bankDetails as Prisma.InputJsonValue,
+        upiId: dto.upiId,
+        senderEmail: dto.senderEmail?.toLowerCase(),
+        senderName: dto.senderName,
+        emailSignature: dto.emailSignature,
+        defaultEmailMessage: dto.defaultEmailMessage,
+        defaultWhatsappMessage: dto.defaultWhatsappMessage,
+      },
+      include: businessUnitInclude,
+    });
   }
 
   async remove(id: number, organizationId: number, user: AuthUser) {

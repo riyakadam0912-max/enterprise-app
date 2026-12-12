@@ -21,13 +21,13 @@ describe('renderInvoiceLetter', () => {
       InvoiceNumber: 'INV-001',
       TotalAmount: '₹5000',
       DueDate: '2026-07-15',
-      CompanyName: 'Northstar Labs',
+      CompanyName: 'Enterprise ERP',
     });
 
     expect(rendered).toContain('Dear Acme Corp,');
     expect(rendered).toContain('Invoice INV-001');
     expect(rendered).toContain('₹5000');
     expect(rendered).toContain('2026-07-15');
-    expect(rendered).toContain('Northstar Labs');
+    expect(rendered).toContain('Enterprise ERP');
   });
 });

@@ -9,6 +9,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CustomerType } from '@prisma/client';
 
 export class CreateCustomerDto {
+  @ApiProperty({ type: [Number], example: [1], required: false })
+  businessUnitIds?: number[];
   @IsString()
   @IsNotEmpty()
   @Matches(/\S/)

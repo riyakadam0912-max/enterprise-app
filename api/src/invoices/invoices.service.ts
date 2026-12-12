@@ -20,6 +20,8 @@ import { calculateQuoteTotals } from '../quotes/quote-calculations';
 import { buildInvoicePdfBuffer } from './invoice-pdf.utils';
 import { loadPdfLogo } from '../common/utils/pdf-logo.utils';
 import { FileManagementService } from '../file-management/file-management.service';
+import { BusinessUnitsService } from '../business-units/business-units.service';
+import { Optional } from '@nestjs/common';
 
 const STATUSES = [
   'DRAFT',
@@ -40,6 +42,7 @@ const includeRelations = {
   payments: {
     orderBy: { createdAt: 'desc' as const },
   },
+  businessUnit: { include: { parent: true } },
 } satisfies Prisma.InvoiceInclude;
 
 function parseNotes(notes?: string | null) {
@@ -77,6 +80,7 @@ export class InvoicesService {
     private readonly auditLogsService: AuditLogsService,
     private readonly configService: ConfigService,
     private readonly fileManagementService: FileManagementService,
+    @Optional() private readonly businessUnits?: BusinessUnitsService,
   ) {}
 
   private isPlatformAdmin(user: AuthUser): boolean {
@@ -112,6 +116,28 @@ export class InvoicesService {
 
   async create(dto: CreateInvoiceDto, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
+    if (this.businessUnits) {
+      if (dto.businessUnitId == null)
+        throw new BadRequestException('A business unit is required');
+      const unit = await this.prisma.businessUnit.findFirst({
+        where: {
+          id: dto.businessUnitId,
+          organizationId,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      if (!unit)
+        throw new BadRequestException(
+          'Business unit is not in this organization',
+        );
+      const scope = await this.businessUnits.resolveScope(user);
+      await this.businessUnits.assertRecordAccessible(
+        scope,
+        dto.businessUnitId,
+        'business unit',
+      );
+    }
     const items = dto.items;
     if (items?.length) {
       await this.validateInvoiceItems(items, organizationId);
@@ -139,6 +165,9 @@ export class InvoicesService {
       data: {
         organization: { connect: { id: organizationId } },
         invoiceNo: dto.invoiceNo,
+        businessUnit: dto.businessUnitId
+          ? { connect: { id: dto.businessUnitId } }
+          : undefined,
         name: dto.name,
         issueDate: dto.issueDate ? new Date(dto.issueDate) : undefined,
         dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
@@ -210,10 +239,16 @@ export class InvoicesService {
 
   async findAll(user: AuthUser) {
     const orgScope = this.resolveReadScope(user);
+    const scope = this.businessUnits
+      ? await this.businessUnits.resolveScope(user)
+      : null;
     return this.prisma.invoice.findMany({
       where: {
         ...(orgScope !== null ? { organizationId: orgScope } : {}),
         deletedAt: null,
+        ...(scope && !scope.allUnits
+          ? { businessUnitId: { in: scope.unitIds } }
+          : {}),
       },
       orderBy: { createdAt: 'desc' },
       include: includeRelations,
@@ -222,6 +257,9 @@ export class InvoicesService {
 
   async findOne(id: number, user: AuthUser) {
     const orgScope = this.resolveReadScope(user);
+    const scope = this.businessUnits
+      ? await this.businessUnits.resolveScope(user)
+      : null;
     const inv = await this.prisma.invoice.findFirst({
       where: {
         id,
@@ -231,12 +269,31 @@ export class InvoicesService {
       include: includeRelations,
     });
     if (!inv) throw new NotFoundException(`Invoice #${id} not found`);
+    if (scope)
+      await this.businessUnits!.assertRecordAccessible(
+        scope,
+        inv.businessUnitId,
+        'invoice',
+      );
     return inv;
   }
 
   async update(id: number, dto: UpdateInvoiceDto, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
     const existing = await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'INVOICE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document edited after request',
+        },
+      });
+    }
     const itemsChanged =
       dto.items !== undefined &&
       (dto.items.length !== existing.items.length ||
@@ -416,6 +473,11 @@ export class InvoicesService {
 
   async sendInvoice(id: number, dto: SendInvoiceDto = {}, user: AuthUser) {
     this.logger.log('[sendInvoice] Called with invoice id:', id);
+    if (dto.senderEmail !== undefined) {
+      throw new BadRequestException(
+        'Sender email is resolved by the server and cannot be supplied in the request.',
+      );
+    }
     const organizationId = this.requireWriteOrganization(user);
     const invoice = await this.findOne(id, user);
     const parsedNotes = parseNotes(invoice.notes);
@@ -424,9 +486,16 @@ export class InvoicesService {
     ).trim();
     const defaultSenderEmail =
       this.configService.get<string>('SMTP_FROM_EMAIL');
-    const senderEmail = String(
-      dto.senderEmail ?? defaultSenderEmail ?? '',
-    ).trim();
+    const senderEmail = String(defaultSenderEmail ?? '').trim();
+    const allowedSenders = (process.env.GMAIL_ALLOWED_SENDERS ?? '')
+      .split(',')
+      .map((address) => address.trim().toLowerCase())
+      .filter(Boolean);
+    if (!allowedSenders.includes(senderEmail.toLowerCase())) {
+      throw new BadRequestException(
+        'Configured sender is not an approved Client Dispatch sender.',
+      );
+    }
     const subject = dto.subject?.trim() || `Invoice ${invoice.invoiceNo}`;
 
     this.logger.log('[sendInvoice] Recipient email:', recipientEmail);
@@ -520,6 +589,10 @@ export class InvoicesService {
       typeof invoiceUser?.name === 'string'
         ? invoiceUser.name
         : 'Accounts Team';
+    const companyName =
+      dto.companyName?.trim() ||
+      invoice.businessUnit?.legalName ||
+      'Enterprise ERP';
     const defaultLetter = [
       'Dear {{CustomerName}},',
       '',
@@ -544,7 +617,7 @@ export class InvoicesService {
         InvoiceNumber: invoice.invoiceNo,
         TotalAmount: totalAmountText,
         DueDate: dueDateText,
-        CompanyName: dto.companyName?.trim() || 'Northstar Labs',
+        CompanyName: companyName,
       },
     );
 
@@ -553,7 +626,7 @@ export class InvoicesService {
         <div style="max-width: 760px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px;">
             <div>
-              <div style="font-size: 24px; font-weight: 700; color: #0f172a;">${dto.companyName?.trim() || 'Northstar Labs'}</div>
+              <div style="font-size: 24px; font-weight: 700; color: #0f172a;">${companyName}</div>
               <div style="font-size: 13px; color: #475569; margin-top: 4px;">Professional Invoicing • Accounts Receivable</div>
             </div>
             <div style="text-align: right; font-size: 13px; color: #475569;">
@@ -705,25 +778,38 @@ export class InvoicesService {
       tcs: invoice.tcsEnabled ? formatAmount(invoice.tcsAmount) : undefined,
       totalAmount: formatAmount(invoice.totalAmount),
       companyName:
+        invoice.businessUnit?.legalName ??
+        invoice.businessUnit?.parent?.legalName ??
         organization?.name ??
         this.configService.get<string>('COMPANY_NAME') ??
         'Enterprise ERP',
-      companyAddress: organization
-        ? [
-            organization.address,
-            organization.city,
-            organization.state,
-            organization.postalCode,
-            organization.country,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : undefined,
+      companyAddress:
+        invoice.businessUnit?.addressLines ??
+        invoice.businessUnit?.parent?.addressLines ??
+        (organization
+          ? [
+              organization.address,
+              organization.city,
+              organization.state,
+              organization.postalCode,
+              organization.country,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : undefined),
+      gstin: invoice.businessUnit?.gstin ?? null,
       logo:
         (await this.fileManagementService.getOrganizationLogoBuffer(
           invoice.organizationId,
-          organization?.logoUrl,
-        )) ?? (await loadPdfLogo(organization?.logoUrl)),
+          invoice.businessUnit?.logoUrl ??
+            invoice.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )) ??
+        (await loadPdfLogo(
+          invoice.businessUnit?.logoUrl ??
+            invoice.businessUnit?.parent?.logoUrl ??
+            organization?.logoUrl,
+        )),
       items: invoice.items?.length
         ? invoice.items.map((item) => ({
             name: item.name,
@@ -761,12 +847,33 @@ export class InvoicesService {
       paymentInstructions: invoice.paymentMethod
         ? `Payment method: ${invoice.paymentMethod}`
         : undefined,
+      bankDetails:
+        (invoice.businessUnit?.bankDetails as Record<string, unknown> | null) ??
+        (invoice.businessUnit?.parent?.bankDetails as Record<
+          string,
+          unknown
+        > | null) ??
+        null,
+      upiId: invoice.businessUnit?.upiId ?? invoice.businessUnit?.parent?.upiId,
     });
   }
 
   async remove(id: number, user: AuthUser) {
     const organizationId = this.requireWriteOrganization(user);
     await this.findOne(id, user);
+    if ((this.prisma as any).documentDispatch?.updateMany) {
+      await (this.prisma as any).documentDispatch.updateMany({
+        where: {
+          documentType: 'INVOICE',
+          documentId: id,
+          status: 'PENDING_APPROVAL',
+        },
+        data: {
+          status: 'CANCELLED',
+          errorMessage: 'Document deleted after request',
+        },
+      });
+    }
     return this.prisma.invoice.update({
       where: { id, organizationId },
       data: { deletedAt: new Date() },

@@ -30,6 +30,8 @@ import { ClientPortalModule } from './client-portal/client-portal.module';
 import { CustomersModule } from './customers/customers.module';
 import { PlatformSettingsModule } from './platform-settings/platform-settings.module';
 import { MaintenanceModeMiddleware } from './platform-settings/maintenance-mode.middleware';
+import { FinanceAssignmentModule } from './finance-assignment/finance-assignment.module';
+import { DispatchModule } from './client-dispatch/dispatch.module';
 
 const redisConnection = resolveRedisConnection(process.env);
 
@@ -69,6 +71,8 @@ const queueImports = redisConnection
     ClientPortalModule,
     CustomersModule,
     PlatformSettingsModule,
+    FinanceAssignmentModule,
+    DispatchModule,
   ],
   controllers: [AppController],
   providers: [AppService, TenantContextMiddleware, MaintenanceModeMiddleware],
